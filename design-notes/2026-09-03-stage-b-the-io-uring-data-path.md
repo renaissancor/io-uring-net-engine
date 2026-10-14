@@ -1,5 +1,7 @@
 ---
 status: accepted
+amended_by:
+  - 2026-10-14-pluggable-logic-workloads.md
 note: stage B of 2026-09-02 § 7 — the io_uring data path in server-uring, built to the stage C shape so the same load generator and the same instrument read both servers; protocol parity with the study server is a measurement decision, recorded here with what it defers
 ---
 # 2026-09-03 — Stage B: the io_uring data path, built to be measured against stage C
