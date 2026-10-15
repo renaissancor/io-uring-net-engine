@@ -4,7 +4,7 @@ reconstructed: 2026-09-02
 superseded_by:
   - 2026-05-19-chat-server-data-layout.md
   - 2026-05-21-chat-only-scope-reconstructed.md
-still_holds: coroutines rejected; no-exceptions error model; single-thread content layer
+still_holds: one repository (Decision 1), the layout since 2026-08-31; coroutines rejected; no-exceptions error model; single-thread content layer
 ---
 # 2026-05-17 — Architecture pivot and monorepo decision (reconstructed 2026-09-02)
 

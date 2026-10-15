@@ -2,7 +2,8 @@
 status: superseded
 superseded_by:
   - 2026-05-17-architecture-pivot-and-monorepo-reconstructed.md
-still_holds: the library/product boundary criteria and the find_package seam
+still_holds: the find_package seam and the install FILE_SET allowlist; the other boundary criteria do not (the product-side liburing ban, for one, is contradicted by io_uring in server-uring)
+note: the banner's "iouring-net-server is today's server-uring/" is wrong. iouring-net-server is the game-server product of game-server/, never built; server-uring is a chat server written against the current engine (game-server/README.md)
 ---
 # 09 — Library / Product split
 
@@ -129,7 +130,7 @@ Layers 1–3 from `00-overview.md` — Primitive, Runtime, Network.
 | `reactor` (io_uring)                           | Runtime    | The io_uring abstraction itself               |
 | `job_queue`, `thread_context`                  | Runtime    | Generic scheduling primitive                  |
 | `service`, `listener`, `session`               | Network    | Generic TCP server building blocks            |
-| `packet_framing` (size/id header parser)       | Network    | The `[uint16 size][uint16 id]` codec — generic. **This is the entire Network-layer surface the library v1 ships for packets.** No dispatcher base class, no codec template, no unhandled-id policy. See [`../doc/network/packet_handler.md`](../engine-uring/doc/network/) for why the dispatcher is product-side. |
+| `packet_framing` (size/id header parser)       | Network    | The `[uint16 size][uint16 id]` codec — generic. **This is the entire Network-layer surface the library v1 ships for packets.** No dispatcher base class, no codec template, no unhandled-id policy. See [`../doc/network/packet_handler.md`](unbuilt-specs-2026-05/network-cs_packet.md) for why the dispatcher is product-side. |
 
 ### Product side (`iouring-net-server`)
 

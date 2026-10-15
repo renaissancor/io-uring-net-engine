@@ -1,6 +1,6 @@
 ---
 status: proposed
-note: restates the question of 2026-09-02 on the premise of 2026-05-19 Part 1 (single-thread content) and Part 5 (I/O folded into the owner), names the tension that premise creates with § 4 of the hypothesis, and answers why sockets go through io_uring while threads talk over a plain SPSC mesh. Adds the EVE proxy-tier counter-case (§ 4.1) and an edge-capacity track (§ 7.1, P16–P18). External claims checked 2026-10-14 and sourced at the end. Written before stage B exists; a discussion record, not a measurement
+note: restates the question of 2026-09-02 on the premise of 2026-05-19 Part 1 (single-thread content) and Part 5 (I/O folded into the owner), names the tension that premise creates with § 4 of the hypothesis, and answers why sockets go through io_uring while threads talk over a plain SPSC mesh. Adds the EVE proxy-tier counter-case (§ 4.1) and an edge-capacity track (§ 7.1, P16–P18). External claims checked 2026-10-14 and sourced at the end. Written before stage B exists; a discussion record, not a measurement. Known slips, 2026-10-15. The moby issue at :50 (46762) differs from the sources list (47532), unverified which is meant. A broadcaster role appears though server-uring/doc/10 § 3 has none. The 64 KiB per edge figure assumes uniform edges; the worker-to-acceptor edge is 16 KiB (server-uring/doc/mesh.md). § 4.1 and § 8 word the EVE case differently. § 5.4 was reordered 2026-10-15 as markdown only, no words changed
 ---
 # 2026-10-14 — When io_uring is justified, and why the mesh between threads is not io_uring
 
@@ -224,13 +224,6 @@ mesh needs. Everything else in § 5.2 is design.
 acceptor (SessionManager) to each worker. Whether it holds after that
 depends on the kind of world.
 
-- **Instanced or zoned worlds** (MOBA or BR matches, dungeons, MMO zones
-  behind a loading screen). A room move is a discrete world change with
-  100 ms or more of UX budget. It goes through the SessionManager: the
-  connection moves (fd migration) under the protocol below, and the SM
-  alone decides and commits. Volume is small;
-  10,000 moves per second is about 1 % of the SM thread. The star suffices,
-  and § 5's table stands.
 **The default is a content contract: room moves happen only at boundaries
 the content defines.** These are portals, gates, loading points, and
 tunnels or lifts that hide a transition. The transition's presentation time
@@ -262,6 +255,14 @@ None of these can be fixed before the content layer exists. The engine
 supplies the primitives: SPSC edges, the SessionManager's ownership
 protocol, fd migration, POD transport and tick hooks. A game that wants a
 seamless world composes its policy from them.
+
+- **Instanced or zoned worlds** (MOBA or BR matches, dungeons, MMO zones
+  behind a loading screen). A room move is a discrete world change with
+  100 ms or more of UX budget. It goes through the SessionManager: the
+  connection moves (fd migration) under the protocol below, and the SM
+  alone decides and commits. Volume is small;
+  10,000 moves per second is about 1 % of the SM thread. The star suffices,
+  and § 5's table stands.
 
 - **A seamless open world** (optional extension), divided into grid cells across workers. Here
   borders are crossed every few seconds, and fd migration on every crossing

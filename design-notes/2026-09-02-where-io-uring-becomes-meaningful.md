@@ -5,7 +5,7 @@ amended_by:
   - 2026-09-03-stage-c-tick-coalesced-delivery.md
   - 2026-09-03-stage-b-the-io-uring-data-path.md
   - 2026-10-14-when-io-uring-is-justified-and-why-the-mesh-is-not.md
-note: a hypothesis; becomes accepted or moved when the tick-budget experiment in section 7 has run. 2026-09-03 adds a working-set knob to § 7 and stages the epoll half first
+note: a hypothesis; becomes accepted or moved when the tick-budget experiment in section 7 has run. 2026-09-03 adds a working-set knob to § 7 and stages the epoll half first. Two later readings change it. Stage A (../result-notes/2026-09-03-the-tick-budget-stage-a.md) found the arithmetic used the wrong F. 2026-10-14-when-io-uring-is-justified-and-why-the-mesh-is-not.md reads the claim as moving the per-room capacity ceiling from N to N′. § 0 at :30-31, "the skeleton contains one io_uring_peek_cqe", was true only as a comment; that comment was removed 2026-10-15 (worker_engine.cpp)
 ---
 # 2026-09-02 — Where io_uring becomes meaningful: the hypothesis, written before the data path exists
 

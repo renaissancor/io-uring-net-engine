@@ -2,7 +2,7 @@
 status: accepted
 amended_by:
   - 2026-10-14-pluggable-logic-workloads.md
-note: stage B of 2026-09-02 § 7 — the io_uring data path in server-uring, built to the stage C shape so the same load generator and the same instrument read both servers; protocol parity with the study server is a measurement decision, recorded here with what it defers
+note: stage B of 2026-09-02 § 7 — the io_uring data path in server-uring, built to the stage C shape so the same load generator and the same instrument read both servers; protocol parity with the study server is a measurement decision, recorded here with what it defers. § 5 cites "§ 4 of the stage C note" for the argument against porting immediate; that argument is in the stage C design note's intro and in ../result-notes/2026-09-03-the-tick-budget-stage-c.md § 4 item 2. None of § 7's order of work has started as of 2026-10-15. § 5; ticksweep.py writes the dump path; no repo code parses the dump as of 2026-10-15. doc/10 § 7 and § 12 status lines were written 2026-10-15, ahead of the code
 ---
 # 2026-09-03 — Stage B: the io_uring data path, built to be measured against stage C
 

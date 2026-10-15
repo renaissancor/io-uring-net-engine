@@ -3,6 +3,7 @@ status: superseded
 superseded_by:
   - 2026-08-21-architecture-review.md
 still_holds: the handle/engine separation itself, now spelled *_ctl / *_engine; the process-global registry became the compile-time roster (server-uring/src/roster.h)
+note: item 2's category-first naming (handle_worker, engine_worker) was reversed in code to role-first (worker_ctl, worker_engine). roster.h holds counts only; the ctl objects live in server-uring/src/main.cpp
 ---
 # Handle/Engine Split Discussion — 2026-05-25
 

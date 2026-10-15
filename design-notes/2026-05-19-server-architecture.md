@@ -4,7 +4,8 @@ superseded_by:
   - 2026-05-19-chat-server-data-layout.md
   - 2026-05-23-session-account-data-model.md
   - ../server-uring/doc/10-realtime-server-architecture.md
-still_holds: Parts 1-2 single-thread-per-channel rationale; Part 5.5 within-tick parallelism; Part 7 per-player budget and capacity ceiling
+still_holds: Parts 1-2 single-thread-per-channel rationale; Part 1.5 content threads never block; Part 4.5 SPSC ring with memory barriers; Part 5 inline-vs-split costing (cited by server-uring/doc/10 § 4); Part 5.5 within-tick parallelism; Part 7 per-player budget and capacity ceiling; Part 8 (cited by 2026-10-14-when-io-uring-is-justified-and-why-the-mesh-is-not.md)
+note: Part 7's ceiling counts content cost only. Stage A measured the I/O term it omits, see ../result-notes/2026-09-03-the-tick-budget-stage-a.md
 ---
 # Server Architecture Discussion — 2026-05-19
 

@@ -2,8 +2,8 @@
 status: superseded
 superseded_by:
   - ../server-uring/doc/10-realtime-server-architecture.md
-still_holds: supervisor boot order; LANDLORD allocation principle, boundary narrowed by 2026-08-21-phase2-architecture-pass.md
-note: doc/10 section 7: v1 does not give the acceptor pre-world I/O; the phase-2 pass asked for this banner on 2026-08-21
+still_holds: supervisor boot order, now stated by server-uring/doc/10 § 3b; LANDLORD allocation principle, boundary narrowed by 2026-08-21-phase2-architecture-pass.md
+note: doc/10 section 7 says v1 does not give the acceptor pre-world I/O; the phase-2 pass asked for this banner on 2026-08-21. Boot steps 1-2 (the supervisor creates the listen socket) are not built, and 2026-09-03-stage-b-the-io-uring-data-path.md § 4 does not say who creates it
 ---
 # Supervisor Initialization & Acceptor-as-Lobby Discussion — 2026-06-06
 

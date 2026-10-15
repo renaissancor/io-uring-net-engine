@@ -1,6 +1,6 @@
 ---
 status: proposed
-note: answers "what simulation does the tick run?" with a workload seam behind the tick hooks. Spin stays the cost-surface baseline; open-source and hand-written game parts (AOI, obstacle-heavy pathfinding, physics) plug in as proxy workloads that validate it. The seam lands with stage B's move of tick_logic.h to common/; the workloads come after stage B. Predictions P19–P21
+note: answers "what simulation does the tick run?" with a workload seam behind the tick hooks. Spin stays the cost-surface baseline; open-source and hand-written game parts (AOI, obstacle-heavy pathfinding, physics) plug in as proxy workloads that validate it. The seam lands with stage B's move of tick_logic.h to common/; the workloads come after stage B. Predictions P19–P21. 2026-05-19 Part 5.5 names pathfinding, AOI and AI/FSM as the expensive sub-steps, not physics. The kybernete path at :41 is unverified on this machine
 ---
 # 2026-10-14 — Pluggable logic workloads: what the tick runs, and how a game plugs in
 

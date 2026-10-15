@@ -1,5 +1,6 @@
 ---
 status: accepted
+note: status of the three items left open, 2026-10-15. Item 1 is decided by 2026-09-03-stage-b-the-io-uring-data-path.md § 3. Item 2's invariant sentence landed in server-uring/doc/10 § 4 as invariant 7 on 2026-10-15; the drain half waits on the data path. Item 4 is open; 2026-08-21-phase2-architecture-pass.md:176-184 had already recommended copy-out on wrap-straddle
 ---
 # 2026-09-01 — Disposition of the pre-data-path review
 

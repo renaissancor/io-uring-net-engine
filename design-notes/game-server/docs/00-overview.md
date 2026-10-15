@@ -82,7 +82,7 @@ The dotted line between "Generated stub layer" and "Concrete
 hand-writes per packet. Adding a new packet is a single edit to
 `proto/packets.json` plus implementing one free-function handler.
 The dispatcher (`packet_dispatcher`) is **product-side**, not in
-the library — see [`../../iouring-net-lib/wiki/network/packet_handler.md`](../../../engine-uring/doc/network/)
+the library — see [`../../iouring-net-lib/wiki/network/packet_handler.md`](../../unbuilt-specs-2026-05/network-cs_packet.md)
 for the rationale.
 
 ---
@@ -207,7 +207,7 @@ for the rationale.
   session, session_handle, packet_framing). **The library does NOT
   own a packet dispatcher or a codec template** — those were
   initially placed library-side but pulled into the product. See
-  [`../../iouring-net-lib/wiki/network/packet_handler.md`](../../../engine-uring/doc/network/)
+  [`../../iouring-net-lib/wiki/network/packet_handler.md`](../../unbuilt-specs-2026-05/network-cs_packet.md)
   for the deferral rationale.
 - **What this repo owns.** Layer 4 (Application): the entire
   dispatcher (`packet_dispatcher`), generated stubs, concrete

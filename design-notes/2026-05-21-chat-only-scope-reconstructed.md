@@ -4,6 +4,7 @@ reconstructed: 2026-09-02
 superseded_by:
   - 2026-09-02-design-notes-drift-review.md
 still_holds: lift architecture decisions verbatim into game work; re-derive only entity pool, tick scheduler, AOI, snapshot
+note: the tick scheduler is not game-only any more. 2026-09-03-stage-b-the-io-uring-data-path.md § 5 shares it between both servers as common/tick_logic.h
 ---
 # 2026-05-21 — Chat-only scope; game server to a separate repo (reconstructed 2026-09-02)
 

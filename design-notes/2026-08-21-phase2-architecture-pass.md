@@ -1,6 +1,8 @@
 ---
 status: accepted
-note: no disposition note yet; DECIDED items (state fold, renames, kernel floor 6.0) are not yet reflected in doc/10 or the engine guides
+amended_by:
+  - 2026-09-03-stage-b-the-io-uring-data-path.md
+note: amended by stage B 2026-09-03. Stage B overrides four choices here; accept4 behind poll() instead of multishot accept; SINGLE_ISSUER/COOP_TASKRUN deferred; an fd-indexed slab of 16,384 instead of 256 SoA slots; a 256 KiB linear queue instead of the send ring. Stage B also decided three items this note left open; mesh pipes in static storage, silent close, 30 Hz. Still not done as of 2026-10-15; session_adopted, the in_world / disconnecting renames, the S_ENTER_SELECTING fold, and kernel floor 6.0 in the engine guides
 ---
 # 2026-08-21 — Phase 2 fundamental-architecture pass
 

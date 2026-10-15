@@ -2,6 +2,8 @@
 status: accepted
 amended_by:
   - 2026-09-01-architecture-review-disposition.md
+  - 2026-09-03-stage-b-the-io-uring-data-path.md
+note: item 1 (the wake model) is decided by 2026-09-03-stage-b-the-io-uring-data-path.md § 3, a bounded io_uring_wait_cqe_timeout plus an eventfd
 ---
 # 2026-08-21 — Pre-data-path architecture review
 

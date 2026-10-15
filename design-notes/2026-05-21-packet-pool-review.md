@@ -2,7 +2,7 @@
 status: accepted
 amended_by:
   - 2026-05-25-handle-engine-split.md
-note: the app::worker entry-point shape in this note was replaced by the handle/engine split
+note: the app::worker entry-point shape in this note was replaced by the handle/engine split. Items 2, 3 and 4 landed (engine-uring/src/memory/packet_pool.cpp:111-131); items 5, 6 and 8 are open. The FILE_SET statement at :124 is no longer true
 ---
 # 2026-05-21 — packet_pool review todo
 

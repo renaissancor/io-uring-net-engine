@@ -3,7 +3,7 @@ status: superseded
 superseded_by:
   - 2026-05-21-packet-pool-review.md
   - 2026-05-19-chat-server-data-layout.md
-still_holds: nothing binding; the build order it planned did not happen and LNX_DCHECK was deleted
+still_holds: the int3/SIGTRAP trap and always-on LNX_CHECK (check.h); the build order it planned did not happen and LNX_DCHECK was deleted
 ---
 # 2026-05-15 — Session log
 

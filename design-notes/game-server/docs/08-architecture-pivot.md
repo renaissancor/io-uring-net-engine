@@ -1,3 +1,24 @@
+> **Status 2026-10-15: this document no longer wins.** What does is
+> [`server-uring/doc/10`](../../../server-uring/doc/10-realtime-server-architecture.md)
+> and [`2026-09-03-stage-b-the-io-uring-data-path.md`](../../2026-09-03-stage-b-the-io-uring-data-path.md).
+> Five of its items are closed. Line numbers count from the original first
+> line, before this banner was added.
+>
+> - busy-poll (`:21`): the worker waits on `io_uring_wait_cqe_timeout`
+>   bounded by the tick (stage B § 3); NAPI busy-poll is a later knob.
+> - chat server v1 in the library's `src/app/` (`:23`): it is
+>   [`server-uring/`](../../../server-uring/), and there is no `app/`
+>   directory; the files live in `server-uring/src/` under `namespace app`.
+> - the two-repo split survives (`:33`): rejected,
+>   [`2026-05-17`](../../2026-05-17-architecture-pivot-and-monorepo-reconstructed.md).
+>   One repository since 2026-08-31.
+> - seam backlog items 1-3 (`:59-62`): landed in the engine's install
+>   `FILE_SET` (`engine-uring/CMakeLists.txt:42-58`), with `sds/pipe.h` as
+>   the SPSC primitive in place of `sds/spsc_queue.h`.
+> - the app-layer question (`:63-68`): the product owns its runtime layer
+>   in `server-uring`, per [`server-uring/README.md`](../../../server-uring/README.md).
+>   The TSan gap across the seam is handled in `.github/workflows/ci.yml`.
+
 # 08 — Architecture pivot (2026-07) and testing architecture as-built
 
 Reconciles this repo's May-2026 design docs with what `iouring-net-lib`

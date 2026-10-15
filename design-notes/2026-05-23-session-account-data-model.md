@@ -2,7 +2,7 @@
 status: accepted
 amended_by:
   - 2026-08-21-phase2-architecture-pass.md
-note: state names renamed by the phase-2 pass; migration mechanism (Lock 9) still deferred
+note: the phase-2 pass decided a state rename but it was not applied (server-uring/src/session_record.h:24-25 still says in_world / disconnecting). Migration mechanism (Lock 9) still deferred. Decision 6 and the db_thread account_binding_map (:225-232) put the account-to-worker map on the db thread; server-uring/doc/10 § 3-4 makes the acceptor the session authority (session_id to state and owner), and no note records the change
 ---
 # Session/Account Data Model Discussion — 2026-05-23
 

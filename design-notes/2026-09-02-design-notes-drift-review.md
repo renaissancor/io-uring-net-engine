@@ -1,5 +1,6 @@
 ---
 status: accepted
+note: § 7 was answered the same day (§ 8). The still-open list of § 8 was updated 2026-10-15; the wake model is decided by stage B (2026-09-03-stage-b-the-io-uring-data-path.md § 3). See 2026-10-15-documentation-review.md
 ---
 # 2026-09-02 — Drift review of the design notes
 

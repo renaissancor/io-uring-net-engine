@@ -2,7 +2,8 @@
 status: superseded
 superseded_by:
   - 2026-05-23-session-account-data-model.md
-still_holds: session-as-handle over SoA storage; drop-and-close backpressure; Posture A (library = transport); stateless framing
+still_holds: session-as-handle over SoA storage; drop-and-close backpressure; stateless framing
+note: Posture A (library = transport) no longer holds, the engine has no transport unit. SoA session storage is in tension with the fd-indexed slab of 2026-09-03-stage-b-the-io-uring-data-path.md § 2
 ---
 # Chat Server Data Layout Discussion — 2026-05-19 Evening
 
