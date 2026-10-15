@@ -54,7 +54,7 @@ Code map with reading order, what each unit owns and what it fails on:
 ```
 src/wire.*        frame header, the study/iouring seam, blob layout
 src/config.*      the whole command line, in one struct
-src/conn.h        per-connection state, clock, stop flag
+src/conn.*        per-connection state, clock, stop flag
 src/corpus.*      realistic chat text, built once at startup
 src/corpus_data.* the message pool, bucketed by byte length (generated)
 src/histogram.*   1us buckets, printing, and the dump merge.py reads
@@ -63,10 +63,13 @@ src/connect.*     phase 1: establish and shard into rooms
 src/traffic.*     phase 2: open-loop schedule, sampling, verdict
 src/main.cpp      argument handling and the two phase calls
 
-tools/mkcorpus.py .corpus-src/*.txt -> src/corpus_data.cpp
+tools/mkcorpus.py  .corpus-src/*.txt -> src/corpus_data.cpp
+tools/cpusample.py per-process user/kernel split of loadgen and server, from /proc
+tools/ticksweep.py the tick-budget grid (stage A, and stage C via --mode coalesce)
 fleet.py          run N loadgen processes, assign identities, merge
 merge.py          add raw histograms; percentiles cannot be averaged
 chatcli.py        the judge: content correctness, not throughput
+Makefile          loadgen, loadgen-asan (make asan), make corpus-check
 
 doc/INDEX.md      code map: what each unit owns and breaks on
 ```
@@ -83,6 +86,7 @@ CHAT_FLUSH=batch CHAT_MAX_CONNS=20000 CHAT_QUIET=1 ./server 9000  # in the study
 # a fleet — assigns node ids, source-IP ranges and dumps, then merges
 python3 fleet.py --nodes 3 --conns 3334 --rate 30 --duration 20
 python3 fleet.py --nodes 3 --conns 3334 --rate 30 -- --corpus
+# fleet.py --conns is PER NODE (fleet.py:46): the line above opens ~10k in all
 
 # was the SERVER at its limit? nothing else here observes the server at all
 ./loadgen --conns 10000 --rate 30 --server-pid $(pgrep -x server)
@@ -98,6 +102,11 @@ python3 chatcli.py slowreader --clients 8 --messages 300
 
 Both take `--proto study|iouring`.
 
+The control for the io_uring server is `server-epoll` with `CHAT_FLUSH=batch
+CHAT_TICK_HZ=30 CHAT_TICK_MODE=coalesce`, the stage C shape measured in
+[`result-notes/2026-09-03-the-tick-budget-stage-c.md`](../result-notes/2026-09-03-the-tick-budget-stage-c.md).
+Why that and not the plain `batch` command above: [`../result-notes/README.md`](../result-notes/README.md) § The control.
+
 The study repo's `make` builds the **measurement** binary; `make asan` builds
 the sanitised one under a separate name. It was the other way round until
 2026-08-30, which meant the obvious command produced a server roughly half as
@@ -107,7 +116,7 @@ fast with nothing in the output to say so.
 
 `loadgen` and `merge.py` exit **3** when the verdict is `[VOID]` — the run
 produced numbers and they do not describe the server. `[ OK ]` and `[WARN]`
-both exit 0. Four things void a run, checked in this order:
+both exit 0. Five things void a run, checked in this order:
 
 1. **Fan-out drift** past ±5% of `--per-room`. First, because the offered load
    is then not the requested one. Orphaned `loadgen` processes are the usual
@@ -119,15 +128,23 @@ both exit 0. Four things void a run, checked in this order:
    cannot catch this: a closed connection leaves both sides of `frames_in/sent`
    at once, so the ratio barely moves. A run that lost 1,260 of 10,008
    connections measured fan-out 9.87, comfortably inside the band.
-3. **Latency p99 past the histogram's 1 s range.** The self-lag ratio below
+3. **No latency samples** at all (`[VOID] no latency samples`, traffic.cpp:641,
+   merge.py:265). A backwards `--proto` produces exactly this.
+4. **Latency p99 past the histogram's 1 s range.** The self-lag ratio below
    is then a comparison against the instrument's ceiling rather than a
-   measurement, and cannot fail for any self-lag under 200 ms. An 8M/12-node
-   row on 2026-09-02 printed `[ OK ]` with self-lag p99 25 ms and p90 latency
-   beyond 1 s, and was read as a clean rung; deliveries queueing for seconds
-   are a server past its ceiling in a run too short to show the shed. Rows
-   from before 2026-09-03 carry a `+` on the censored percentile instead of
-   this verdict.
-4. **Self-lag** too large against latency p99.
+   measurement, and cannot fail for any self-lag under 200 ms. The 12M `sds`
+   row of 2026-09-02 (16 nodes, [§ 4](../result-notes/2026-09-02-stl-to-sds-the-measured-delta.md))
+   printed `[ OK ]` with self-lag p99 3.83 ms, zero closes and latency p99
+   censored at 1 s, and was read as a lossless rung; deliveries queueing for
+   seconds are a server past its ceiling in a run too short to show the shed.
+   Under this verdict that row voids (2026-09-02-stl-to-sds-the-measured-delta.md § 6). Rows from before
+   2026-09-03 carry a `+` on the censored percentile instead of this verdict.
+5. **Self-lag** too large against latency p99.
+
+**Known gap.** A connection that dies on a failed send (traffic.cpp:331) is
+marked dead but not counted in `lost_conns`, so it does not count toward the
+0.5 % loss gate. Only losses seen on the receive path do. Recorded runs predate
+any fix, so the gate is described here as it is built.
 
 `--server-pid` reports the server's CPU over the traffic window:
 
@@ -145,7 +162,10 @@ the limit, with self-lag **large** means the client is. See
 
 ### Payload: fixed length or real chat
 
-`--size` / `--size-mix` send fixed-length filler. `--corpus` sends realistic
+`--size` / `--size-mix` send fixed-length filler. `--size-mix` rotates
+16/32/256/1000 bytes, but filler is capped at `k_max_blob - k_blob_header`
+(988 B, wire.h:56,70), so the 1000 class is sent as 988 without a message
+(traffic.cpp:318-321). `--corpus` sends realistic
 chat text instead — 4096 lines built once from a fixed seed, with the length
 distribution conversations actually have: measured 2–979 bytes, mean 51.7,
 39.7% reactions and 34.4% one-liners.
@@ -193,8 +213,12 @@ distinct language is not, and only the n-gram measure separates them. That
 figure is sampled at a **fixed 4-gram count**, not a fixed line count — the
 ratio falls as any natural-language sample grows, so comparing an 1997-line
 bucket of 32-byte lines against a 50-line bucket of 959-byte lines is only
-meaningful once the sample size is held constant. All five buckets currently
-measure 0.89–0.91.
+meaningful once the sample size is held constant. The four measured buckets
+currently read 0.89–0.91. `k_tiny` reads 1.00 and is exempt: its 2–12 byte
+lines are too short for the 4-gram window to say anything (corpus_data.cpp:16,
+tools/mkcorpus.py:211-216). The figure is reported, not gated: below 0.75 the
+script prints a flag and still writes the file. What refuses to generate is a
+line that fits no byte bucket, or an empty bucket.
 
 `make asan` builds a sanitised binary for correctness checks at small
 `--conns`. Do not measure with it — ASan roughly halves throughput, so the
@@ -211,12 +235,13 @@ numbers describe the sanitiser.
 | `dribble` | does the parser survive frames split one byte per `send()` |
 
 `interactive` is not decoration — it is the only mode a human drives, and the
-first time one did, it crashed. Two defects that no synthetic mode could
+first time one did, it crashed. Three defects that no synthetic mode could
 reach are recorded in
 [`../result-notes/2026-08-17-interactive-client-defects.md`](../result-notes/2026-08-17-interactive-client-defects.md):
-stdin is a byte stream and an IME can split a UTF-8 character across reads,
-and the server's payload cap applies to `"nick: " + text` so the real limit is
-per-user and has two invisible cliffs.
+stdin is a byte stream and an IME can split a UTF-8 character across reads;
+the server's payload cap applies to `"nick: " + text` so the real limit is
+per-user and has two invisible cliffs; and every clean exit printed a
+truncated traceback.
 
 `verify` varies payload length across 8/63/64/65/200/900 bytes so framing
 boundaries get exercised rather than one comfortable size, and it checks for
@@ -286,8 +311,13 @@ flattering and wrong.
 deadline, not the moment the write actually happened:
 
 ```
-[uint16 len][uint16 type][8B intended_ts_ns][4B seq][4B client_id][filler ...]
+[uint16 len][uint16 type][8B intended_ts_ns][4B seq][4B node_id][4B client_id][filler ...]
 ```
+
+The header is 4 bytes and the blob header after it is 20 (wire.h:61,70).
+`node_id` is the ownership stamp: a sample is taken only from a blob carrying
+this process's `--node` (traffic.cpp:117), so another process's clock never
+enters the histogram.
 
 Measuring from the actual send time silently deletes every delay the client
 itself caused — which is exactly where the tail lives. This is coordinated
@@ -352,7 +382,7 @@ treats all of 127.0.0.0/8 as local); past that it takes more machines. Opening
 any other field of the tuple works too — several destination ports would do
 the same job.
 
-Three settings that had to be right before any of this worked:
+Four settings that had to be right before any of this worked:
 
 - **`RLIMIT_NOFILE`**, raised at startup on both sides. The 1024 default means
   the run dies at the 1024th connection and it looks like a network problem.

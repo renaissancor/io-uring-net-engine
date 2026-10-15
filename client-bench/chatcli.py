@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Human- and correctness-facing client for the chat servers.
 
-`loadgen` is the measuring instrument: it embeds a 16-byte blob, reads the
+`loadgen` is the measuring instrument: it embeds a 20-byte blob, reads the
 timestamp back out, and throws the rest away. It will happily report 100%
 delivery and a 0.1 ms p99 while every message is arriving at the wrong client
 with the wrong body, because it never looks at the content. This file is the
@@ -54,7 +54,7 @@ class Proto:
         self.name = name
         self.len_includes_header = (name == "iouring")
 
-        # These are server-epoll's IDs. engine-uring assigns its own
+        # These are server-epoll's IDs. server-uring will assign its own
         # from a schema that does not exist yet (v1 has join / chat / leave
         # with gameplay packets gated behind S_ENTER_WORLD_OK). Fill them in
         # from the generated table rather than guessing — an unrecognised ID

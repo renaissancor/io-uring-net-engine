@@ -40,9 +40,9 @@ struct config {
 
 // Fixed strings per size class, not per-message RNG: generating randomness in
 // the hot loop burns client CPU and that cost lands in the measurement.
-// Content is irrelevant — TCP does not compress — but length class is not,
-// since small frames are syscall-bound and frames over the MSS take the
-
+// Content is irrelevant (TCP does not compress), but length class is not:
+// see the size classes below.
+//
 // Payload size classes for --size-mix. Small frames are syscall-bound and
 // frames over the MSS take the segmentation path, so a single size exercises
 // exactly one of them.

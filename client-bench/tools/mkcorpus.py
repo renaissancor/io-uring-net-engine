@@ -122,7 +122,7 @@ def diversity(lines):
 
 def main():
     if not os.path.isdir(SRC_DIR):
-        sys.exit(f"{SRC_DIR} not found — it is untracked authoring scratch, "
+        sys.exit(f"{SRC_DIR} not found — it is the committed authoring source, "
                  f"see the header of this script")
 
     seen, buckets, rejected = set(), {b[0]: [] for b in BUCKETS}, []

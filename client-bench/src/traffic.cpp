@@ -631,9 +631,9 @@ bool report(const config& cfg, const traffic_stats& st)
     // the p99 falls inside the overflow count, so lat99 is then a floor and
     // `lag99 * 5 > lat99` compares self-lag against the instrument's ceiling
     // instead of against a measurement: any self-lag under 200ms passes. The
-    // 2026-09-02 8M/12-node row did exactly that — self-lag p99 25ms, p90
-    // latency past 1s, "[ OK ] ... the client was not the bottleneck". True
-    // as written, and read as a clean rung. It was not one: deliveries that
+    // 2026-09-02 12M sds row (16 nodes, § 4) did exactly that: self-lag p99
+    // 3.83ms, zero closes, latency p99 censored at 1s, "[ OK ] ... the client
+    // was not the bottleneck". True as written, and read as a lossless rung. It was not one: deliveries that
     // queue for seconds describe a server past its ceiling in a run too short
     // to show the shed, and a p99 the histogram cannot express is not a
     // number the pair rule can compare. Same reasoning as connection loss

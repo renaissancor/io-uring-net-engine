@@ -258,8 +258,8 @@ def main():
     # A censored p99 voids before the ratio is consulted, as in traffic.cpp:
     # against a floor the ratio compares self-lag with the histogram's range,
     # not with a measurement, and cannot fail for any self-lag under 200 ms.
-    # The 2026-09-02 8M/12-node row printed [ OK ] with self-lag p99 25 ms and
-    # p90 latency past 1 s. Our pct() returns the highest occupied bucket for
+    # The 2026-09-02 12M sds row (16 nodes, § 4) printed [ OK ] with self-lag
+    # p99 3.83 ms and latency p99 censored at 1 s. Our pct() returns the highest occupied bucket for
     # a beyond-range p99, so the printed value is not even the 1 s limit; the
     # flag is what carries the fact.
     if lat.total == 0:

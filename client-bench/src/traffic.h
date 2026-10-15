@@ -9,8 +9,9 @@
 //   - receive side: recv_ts is stamped per socket, NOT once per epoll batch.
 //     Batch-stamping dates the late frames from when the walk began and
 //     deletes exactly the delay saturation caused. This was a real defect and
-//     it under-reported p50 by 136x at 3M deliveries/s. See
-//     design/2026-08-17-three-instrument-defects.md.
+//     it under-reported p50 by ~170x at 3M deliveries/s (0.109 vs 18.868 ms;
+//     136x is the residual single-process gap after the fix, defect 3b). See
+//     ../result-notes/2026-08-17-three-instrument-defects.md.
 //
 // The self-lag histogram guards the first and is blind to the second by
 // construction. That is the argument for fleet mode.

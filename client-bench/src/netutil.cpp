@@ -168,7 +168,7 @@ bool flush_pending(int fd, conn& c)
     return true;
 }
 
-// Pulls everything available into c.in. Returns false when the peer closed or
+// Pulls everything available into c.rx. Returns false when the peer closed or
 // the socket errored.
 //
 // Stops after a SHORT read. Under level-triggered epoll a recv() that returns

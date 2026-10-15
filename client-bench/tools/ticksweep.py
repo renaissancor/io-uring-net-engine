@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""ticksweep.py — run the tick-budget experiment's stage A grid.
+"""ticksweep.py — run the tick-budget experiment's grid: stage A, and stage C
+with --mode coalesce (--only-w64 for its W = 64 cells).
 
 For every cell (N connections, L ns of logic per entity per tick, W bytes per
 entity) this starts a fresh server with the tick enabled, runs fleet.py
