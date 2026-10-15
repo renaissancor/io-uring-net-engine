@@ -7,19 +7,29 @@
 
 ## Purpose
 
-`server.cpp` with its containers swapped and nothing else moved: the same
-protocol, lessons, environment knobs, 256 KiB send cap and `[drop] … over cap`
-line, so that the STL-versus-`sds::` delta is a measured row and the epoll
-control shares its data structures with the io_uring server. It is also the
-probe `server-uring/README.md` still owed — bytes round-tripping through the
-*installed* `sds::ring_buffer` — so the seam fails loudly if the public
-`FILE_SET` drifts. The numbers are in
+`server.cpp`'s untimed chat path with its containers swapped: the same
+frame types 1/2/3 and 100/101, lessons, non-tick environment knobs, 256 KiB
+send cap and `[drop] … over cap` line, so that the STL-versus-`sds::` delta
+is a measured row. It does not include `tick_logic.h`: no tick, no
+`CHAT_TICK_MODE`, no type-102 frame, so it cannot run the control of
+[`../../result-notes/README.md`](../../result-notes/README.md) § The control.
+It is also the probe `server-uring/README.md` lists as still owed: bytes
+round-tripping through the *installed* `sds::ring_buffer`. CI builds it in
+the `engine-and-server` job against the install prefix
+(`.github/workflows/ci.yml`, `make -C server-epoll sds`) but never runs it,
+so a missing header fails the build. The `ring_sync::single` instantiation
+this socket path uses is built but not exercised at test time; the
+`ring_sync::spsc` instantiation (`sds::pipe`, `engine-uring/src/sds/pipe.h:39`)
+is round-tripped against the installed prefix by `server-uring`'s mesh tests.
+The numbers are in
 [`../../result-notes/`](../../result-notes/); this file describes the code.
 
 ## API
 
-A program. Its interface is the command line and the environment, identical to
-`server.cpp` plus one knob:
+A program. Its interface is the command line and the environment. It reads
+the four non-tick knobs `server.cpp` reads, plus one of its own, and none of
+the tick knobs (`CHAT_TICK_HZ`, `CHAT_TICK_MODE`, `LOGIC_*`, `CHAT_TICK_DUMP`
+are ignored if set):
 
 ```
 ./server-sds [port=9000]
@@ -35,16 +45,17 @@ Banner: `epoll chat server (sds) listening on :<port> (level-triggered, single t
 Startup also prints `[cfg ] slab: <slots> slots x <KiB> = <MiB> virtual …` and
 `[cfg ] recv drain = …`, so a log names the build and its drain mode.
 
-Wire protocol, message types and the `[drop]`/`[disc]`/`[warn]`/`[err ]` log
-lines are those of `server.cpp` (see `../README.md` § Protocol).
+Wire protocol and the `[drop]`/`[disc]`/`[warn]`/`[err ]` log lines are those
+of `server.cpp` (see [`../README.md`](../README.md) § Protocol), except that
+type 102 `S_TICK` does not exist here and there is no `[tick]` report.
 
 ## Structures
 
 | in `server.cpp` | here | notes |
 |---|---|---|
 | `std::unordered_map<int, conn>` | `conn` slots in one `mmap(MAP_PRIVATE\|MAP_ANONYMOUS\|MAP_NORESERVE)` slab, indexed by fd; `u08 g_live[]` liveness | `g_slots = CHAT_MAX_CONNS + 64`, stride `sizeof(conn)` rounded to a page (292 KiB). A slot is placement-new'd on accept and destroyed + `madvise(MADV_DONTNEED)` on close. An accepted fd `>= g_slots` is refused like the cap |
-| `std::string in` | `sds::ring_buffer<32768, ring_sync::single>` inline in `conn` | filled by `enqueue()` from a 64 KiB stack scratch; parsed by `peek()` of the header, then in place via `direct_dequeue_ptr()`/`commit_dequeue()` when contiguous, else `dequeue()` into a 1032 B scratch |
-| `std::string out` + `erase(0, n)` | linear queue `tx[k_send_cap + 1028]` with `[tx_head, tx_tail)` | reset to 0 when drained; compacted to 0 when the tail hits the region end while under the cap; over the cap → doom, same threshold and message as `server.cpp:162` |
+| `std::string in` | `sds::ring_buffer<32768, ring_sync::single>` inline in `conn` | filled by `enqueue()` from a 64 KiB stack scratch; parsed by `peek()` of the header, then in place via `direct_dequeue_ptr()`/`commit_dequeue()` when contiguous, else `dequeue()` into a 1028 B (`k_max_frame`) scratch |
+| `std::string out` + `erase(0, n)` | linear queue `tx[k_send_cap + 1028]` with `[tx_head, tx_tail)` | reset to 0 when drained; compacted to 0 when the tail hits the region end while under the cap; over the cap → doom, same threshold and message as `server.cpp:188` |
 | `std::unordered_map<string, unordered_set<int>>` | `room` records (`name[64]`, `head`, `count`, free list) + `sds::cstr_hash_map<u32>` keyed by the record's own `name` | membership is an intrusive doubly-linked list through `conn::room_prev/room_next` (by fd): O(1) join and leave, no allocation per member |
 | `std::vector<int> g_doomed/g_dirty` | `sds::malloc_vector<int>` reserved to `g_slots` at boot | `push_checked()` traps if `push_back` did not grow the vector (soft-OOM contract) |
 | `std::string nick/room/line/hello/bye` | `char nick[32]`, `room::name[64]`, one static `g_line` scratch | `"nick: payload"` and the notices are assembled once per inbound message and copied once per recipient |
@@ -84,7 +95,7 @@ lines are those of `server.cpp` (see `../README.md` § Protocol).
 | unknown type | `[warn] … unknown type, closing`; doom |
 | accepted fd `>= g_slots`, or live count `>= CHAT_MAX_CONNS` | `[drop] connection cap reached, refusing fd=N`; closed |
 | `EMFILE`/`ENFILE` on accept | LESSON 6 reserve-fd shedding, as `server.cpp` |
-| `mmap` of the slab fails | `perror("mmap slab")`, exit 1. 60,064 slots are 17.1 GB virtual (`MAP_NORESERVE` is not charged under `vm.overcommit_memory=0`) |
+| `mmap` of the slab fails | `perror("mmap slab")`, exit 1. At `CHAT_MAX_CONNS=60000`, 60,064 slots × 299,008 B (the 292 KiB stride) = 17,959,616,512 B, 16.7 GiB virtual; the banner prints `17127 MiB` (`MAP_NORESERVE` is not charged under `vm.overcommit_memory=0`). Stride computed by hand for x86-64 with 4 KiB pages, not printed from a run |
 | `malloc_vector::push_back` fails to grow | `LNX_CHECK` trap (`SIGTRAP`); both lists are reserved to `g_slots` at boot so this is a bug, never load |
 | `slowreader` (immediate mode, `CHAT_SNDBUF=8192`) | drops **all 8** clients, as `server.cpp` does today with the current `chatcli.py` (the README's single-drop line predates it); both servers stay responsive to a fresh client |
 

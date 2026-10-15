@@ -2,14 +2,27 @@
 
 Single-threaded, level-triggered epoll chat server. It began as a throwaway
 build whose job was to teach the readiness model and get the protocol logic
-right somewhere cheap to debug, before the port to io_uring in `engine-uring`.
+right somewhere cheap to debug, before the port to io_uring in `server-uring`.
 
 **It is no longer throwaway: it is the control group.** Every claim the
 io_uring engine makes is a comparison against the numbers this server
 produces, and a comparison is only worth as much as its baseline. That is a
 permanent job, so this code stays.
 
-Deliberately uses the STL, one file, and no abstractions. None of the
+The control for the io_uring server is `server-epoll` with `CHAT_FLUSH=batch
+CHAT_TICK_HZ=30 CHAT_TICK_MODE=coalesce`, the stage C shape measured in
+[result-notes/2026-09-03-the-tick-budget-stage-c.md](../result-notes/2026-09-03-the-tick-budget-stage-c.md).
+Its home is [`result-notes/README.md`](../result-notes/README.md) § The control.
+
+The measured server is two files: `server.cpp`, the event loop and the chat
+logic on the STL, and `tick_logic.h`, the tick-budget experiment's logic term
+and instrument, which uses no STL so it can be shared unchanged with the
+io_uring server. `server_sds.cpp` is a third file and a separate binary, the
+`sds::` control described below. Unit docs:
+[`doc/server.md`](doc/server.md), [`doc/tick_logic.md`](doc/tick_logic.md),
+[`doc/server_sds.md`](doc/server_sds.md).
+
+Deliberately uses the STL and no abstractions. None of the
 `engine-uring` rules (no-STL, `sds::` containers, `u08` aliases) apply here,
 and they should not — a control group written under the engine's constraints
 would be measuring the constraints. **Do not make this fancy.** Change it only
@@ -52,9 +65,16 @@ make sds-asan        # server-sds-asan: correctness only
 IOURING_NET_PREFIX=/elsewhere make sds     # if the prefix lives elsewhere
 ```
 
-Both binaries take the same environment knobs; `server-sds` adds
-`CHAT_SHORT_READ=1` and says `(sds)` in its banner, and `--server-pid` needs
-the exact process name (`pgrep -x server-sds`).
+The two binaries do not read the same environment. Both read `CHAT_FLUSH`,
+`CHAT_MAX_CONNS`, `CHAT_QUIET` and `CHAT_SNDBUF`. Only `server` reads the
+tick knobs (`CHAT_TICK_HZ`, `CHAT_TICK_MODE`, `LOGIC_NS_PER_ENTITY_TICK`,
+`LOGIC_NS_PER_MSG`, `LOGIC_BYTES_PER_ENTITY`, `CHAT_TICK_DUMP`) and sends
+the type-102 `S_TICK` frame; `server_sds.cpp` does not include
+`tick_logic.h`. Only `server-sds` reads `CHAT_SHORT_READ=1`. So `server-sds`
+can be compared with `server` only on untimed rows (no `CHAT_TICK_HZ`), as
+the STL-to-sds note does; it cannot run the control above. It says
+`(sds)` in its banner, and `--server-pid` needs the exact process name
+(`pgrep -x server-sds`).
 
 ## Test modes
 
@@ -101,7 +121,8 @@ python3 fleet.py --nodes 3 --conns 3334 --rate 20 --duration 20 --port 9000
 
 Use `fleet.py`, not a single `./loadgen`, for anything above ~500k
 deliveries/s. One client process reports plausible numbers while saturated —
-see client-bench's "One process cannot verify itself".
+see § "One process cannot verify itself" in
+[`result-notes/2026-08-17-epoll-baseline-fleet.md`](../result-notes/2026-08-17-epoll-baseline-fleet.md).
 
 Three environment knobs exist for it:
 
@@ -109,7 +130,9 @@ Three environment knobs exist for it:
   batch instead of calling `send()` inline per recipient. **See lesson 8 — at
   the same offered load it is worth four orders of magnitude on the p50 while
   moving the same number of frames, and it is the only fair baseline to
-  compare io_uring against.**
+  compare io_uring against.** Any value other than `batch`, including a
+  typo, means `immediate`; the `[cfg ] send flush = …` banner line says
+  which one ran.
 - `CHAT_MAX_CONNS` raises the connection cap from its 4096 default. The server
   also raises its own `RLIMIT_NOFILE` to match — without that the cap just
   trades a polite refusal for lesson 6's EMFILE livelock nine thousand
@@ -132,14 +155,14 @@ load generator and its verdict still gate the row. The design is
 § 7 as amended by
 [`2026-09-03`](../design-notes/2026-09-03-working-set-knob-for-the-tick-budget-experiment.md).
 
-| knob | meaning |
-|---|---|
-| `CHAT_TICK_HZ` | tick rate; `30` for the experiment, unset for the baseline |
-| `LOGIC_NS_PER_ENTITY_TICK` | spun per live session per tick — the 10–100 µs per player budget |
-| `LOGIC_NS_PER_MSG` | spun per inbound chat frame — the handler cost |
-| `LOGIC_BYTES_PER_ENTITY` | each session's state block, a multiple of 64; the tick and the handler read-modify-write it one cache line at a time. 64 isolates the spin knobs; 4096 at 10k sessions streams 40 MB per tick from DRAM |
-| `CHAT_TICK_DUMP` | write the raw per-period histograms here at shutdown |
-| `CHAT_TICK_MODE` | `immediate` (default): a chat frame is broadcast in the batch it arrives in, as always. `coalesce`: it is appended to its room's tick buffer and every member gets the buffer as one `S_TICK` frame at the tick — one `send()` per player per tick instead of one per recipient per input. Stage C, [`design-notes/2026-09-03-stage-c`](../design-notes/2026-09-03-stage-c-tick-coalesced-delivery.md) |
+| knob | default | meaning |
+|---|---|---|
+| `CHAT_TICK_HZ` | unset (0) | tick rate; `30` for the experiment, unset or `0` for the baseline. Every other knob in this table is read only when it is non-zero |
+| `LOGIC_NS_PER_ENTITY_TICK` | 0 | spun per live session per tick — the 10–100 µs per player budget |
+| `LOGIC_NS_PER_MSG` | 0 | spun per inbound chat frame — the handler cost |
+| `LOGIC_BYTES_PER_ENTITY` | 64 | each session's state block; the tick and the handler read-modify-write it one cache line at a time. Not a positive multiple of 64: the server prints an error and exits 1. 64 isolates the spin knobs; 4096 at 10k sessions streams 40 MB per tick from DRAM |
+| `CHAT_TICK_DUMP` | unset | write the raw per-period histograms here at shutdown |
+| `CHAT_TICK_MODE` | `immediate` | `immediate`: a chat frame is broadcast in the batch it arrives in, as always. `coalesce`: it is appended to its room's tick buffer and every member gets the buffer as one `S_TICK` frame at the tick — one `send()` per player per tick instead of one per recipient per input. Stage C, [`design-notes/2026-09-03-stage-c`](../design-notes/2026-09-03-stage-c-tick-coalesced-delivery.md). `coalesce` without `CHAT_TICK_HZ` exits 1 (`CHAT_TICK_MODE=coalesce needs CHAT_TICK_HZ`); any value other than the two exits 1 |
 
 At shutdown the server prints, per tick period: time in the I/O drain, in
 the tick function, and in the flush passes, plus the number of `epoll_wait`
@@ -147,18 +170,20 @@ returns per period and the overrun count. Those are the primary numbers of
 the experiment; the client cannot see them. A tick that ends past deadline
 plus period counts as an overrun and the deadline is reset from now rather
 than caught up, so the drain is never starved by back-to-back ticks. The
-header is shared unchanged with every server that joins the comparison,
-which is why it uses no STL and no engine headers.
+header is meant to be shared unchanged with every server that joins the
+comparison, which is why it uses no STL and no engine headers. Today only
+`server.cpp` includes it; stage B § 5 moves it to `common/` for the io_uring
+server, and that move is not done. See [`doc/tick_logic.md`](doc/tick_logic.md).
 `client-bench/tools/ticksweep.py` runs the stage A grid.
 
 ### The result worth carrying forward
 
 | | `immediate` | `batch` |
 |---|---:|---:|
-| ceiling | ~700k deliveries/s | **2M deliveries/s** |
+| ceiling | ~700k deliveries/s | **byte-bound at ≈1.78 GB/s**: 1.70M deliveries/s at 1024 B, 3.50M at 512 B ([`2026-09-01`](../result-notes/2026-09-01-where-the-epoll-server-saturates.md)). The 2M figure stated here before was the single-process client's limit and is withdrawn |
 | p50 at 1.4M/s | 460.1 ms | **0.073 ms** |
 | p50 at 2.0M/s | — | **0.102 ms** |
-| p50 at 3.0M/s | — | 18.533 ms (past the knee) |
+| p50 at 3.0M/s | — | 18.533 ms (past the ceiling) |
 | p99.9 at 500k/s | 12.328 ms | **0.382 ms** |
 | kernel share | 92–94% | 86–93%, falling as load rises |
 
@@ -181,11 +206,16 @@ project takes.
 struct { uint16_t len; uint16_t type; }   // len = payload bytes, header excluded
 ```
 
-The io_uring server's header (`server-uring`'s, once its data path exists)
-is planned as 4 bytes, `[uint16 size][uint16 id]`, differing in exactly one
-respect: **`size` counts the header, `len` does not.** The width is the same;
-the inclusive/exclusive convention is the whole porting seam, and it is what
-`client-bench --proto` switches; both layouts are defined in one place,
+The io_uring server's first data path speaks **this header, byte for byte**,
+with the same frame types and payloads, including type 102. That is stage B's
+parity decision
+([`design-notes/2026-09-03-stage-b`](../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md)
+§ 1, accepted, not built), made so one load generator and one verdict read
+both servers. The header whose `size` counts itself, `[uint16 size][uint16 id]`,
+is the product protocol of
+[`server-uring/doc/10`](../server-uring/doc/10-realtime-server-architecture.md)
+§ 7, deferred by that decision. `client-bench --proto` already switches
+between the two conventions; both layouts are defined in one place,
 [`client-bench/src/wire.h`](../client-bench/src/wire.h). An 8-byte header
 `{size, opcode, sequence, flags, version}` was designed in May 2026 and never
 built; that spec is kept as dated deliberation under
@@ -308,4 +338,4 @@ Fix: index loop re-reading `size()` each iteration, so connections doomed
 
 Timeboxed to one week. Done means: accept, framing, rooms, broadcast, clean
 disconnect, and a forced partial-send path. All six are verified above.
-**Then stop and go back to `engine-uring`.**
+**Then stop and go back to `server-uring`.**

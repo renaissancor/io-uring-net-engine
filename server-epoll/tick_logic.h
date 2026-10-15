@@ -11,7 +11,7 @@
 // design-notes/2026-09-03-working-set-knob-for-the-tick-budget-experiment.md
 // are the design; this file is the implementation of § 7.2 as amended.
 //
-// Three knobs, all from the environment, all zero-cost when CHAT_TICK_HZ is
+// Five knobs, all from the environment, all zero-cost when CHAT_TICK_HZ is
 // unset (every entry point returns before touching anything):
 //
 //   CHAT_TICK_HZ              tick rate; 0 / unset = no tick, loop unchanged

@@ -1,16 +1,21 @@
 // epoll chat server on the engine's primitives — single-threaded, level-triggered,
 // no STL. The second build of the control group.
 //
-// This file is server.cpp with its containers swapped and nothing else moved:
-// same protocol, same eight lessons, same env knobs, same 256 KiB send cap and
-// the same "[drop] ... over cap" line that the saturation note counts. It
+// This file is server.cpp's untimed chat path with its containers swapped:
+// same frame types 1/2/3 and 100/101, same eight lessons, the same four
+// non-tick env knobs (CHAT_FLUSH, CHAT_MAX_CONNS, CHAT_QUIET, CHAT_SNDBUF)
+// plus CHAT_SHORT_READ, same 256 KiB send cap and
+// the same "[drop] ... over cap" line that the saturation note counts. It does
+// NOT include tick_logic.h: no CHAT_TICK_* or LOGIC_* knobs, no type-102
+// frame, so it cannot run the stage C control. It
 // exists so that the STL-versus-sds delta is a measured row, and so that the
 // epoll control and the io_uring server share their data structures and
 // differ only in the I/O mechanism. Read server.cpp first; the LESSON n
 // markers here point at the same places and are not re-explained.
 //
-// What is different, and why (result-notes/2026-09-0X and the design note
-// 2026-09-0X-control-group-on-engine-primitives.md carry the numbers):
+// What is different, and why (result-notes/2026-09-02-stl-to-sds-the-measured-delta.md
+// and design-notes/2026-09-02-control-group-on-engine-primitives.md carry the
+// numbers):
 //   - the connection table is a flat array indexed by fd inside one
 //     mmap(MAP_NORESERVE) slab; a slot is constructed on accept and destroyed
 //     on close, so the only per-connection cost is the pages it touches;
@@ -96,7 +101,7 @@ static constexpr usize k_rx_ring = 32 * 1024;
 // so this is a LINEAR queue [tx_head, tx_tail) that resets to 0 when it
 // drains, which in batch mode is after nearly every flush. Only the peak
 // queue depth is ever resident. The region is the cap plus one frame so the
-// cap check is the same arithmetic as server.cpp:162: over cap means doom,
+// cap check is the same arithmetic as server.cpp:188 (queue_send): over cap means doom,
 // under cap always fits (after a compaction, see queue_send).
 static constexpr usize k_tx_region = k_send_cap + k_max_frame;
 

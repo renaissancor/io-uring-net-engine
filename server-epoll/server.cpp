@@ -1,13 +1,16 @@
 // epoll chat server — single-threaded, level-triggered.
 //
-// STUDY BUILD. Deliberately uses the STL and a single file. The point is to
+// STUDY BUILD. Deliberately uses the STL; this file plus tick_logic.h (the
+// tick experiment, no STL so it can be shared) is the whole server. The point is to
 // learn the readiness model and to get the *protocol* logic (framing, rooms,
 // backpressure, disconnect ordering) correct somewhere cheap to debug, before
 // porting to io_uring where completion semantics add their own failure modes.
 //
-// The lessons this file is built to teach are marked LESSON 1..6 in the code;
-// lessons 7 (backpressure on loopback) and 8 (never send() inline while
-// walking the room) are in the README, the latter being why CHAT_FLUSH exists.
+// All eight lessons are marked LESSON n in the code and listed in README.md
+// § The lessons. 1..6 came from writing it; 7 (backpressure on loopback, at
+// g_sndbuf) and 8 (never send() inline while walking the room, at
+// g_batch_flush and the sites it names) came from measuring it, and 8 is why
+// CHAT_FLUSH exists.
 
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -39,9 +42,11 @@
 // ---------------------------------------------------------------- protocol
 
 // 4-byte header, then payload. Little-endian; we assume x86 and do not swap,
-// which is exactly the shortcut the real project takes. Its header is 4 bytes
-// too — [uint16 size][uint16 id] — and differs only in that `size` counts the
-// header while `len` here does not. See README § Protocol.
+// which is exactly the shortcut the real project takes. Stage B's io_uring
+// data path (design-notes/2026-09-03-stage-b-*.md § 1, not built) speaks this
+// header byte for byte; the self-inclusive [uint16 size][uint16 id] header of
+// server-uring/doc/10 § 7 is the deferred product protocol. See README
+// § Protocol.
 struct wire_header {
     uint16_t len;   // payload bytes, NOT including this header
     uint16_t type;
@@ -114,7 +119,7 @@ static int g_sndbuf = 0;     // 0 = leave kernel default alone
 // control group is not a control group.
 //
 // The latency cost is one epoll batch, not one game tick — microseconds, not
-// milliseconds. A fixed-rate tick is a different and much larger change.
+// milliseconds. The fixed-rate tick is a separate switch: CHAT_TICK_HZ.
 static bool g_batch_flush = false;
 
 static std::unordered_map<int, conn>                              g_conns;
@@ -742,8 +747,8 @@ int main(int argc, char** argv) {
         tick::drain_end();
 
         // The tick runs after the drain and before the flush, so the sends it
-        // would have produced (none yet; the tick only touches its own
-        // arena in stage A) leave in the same flush pass as the batch's.
+        // produces (stage C's tick frames under CHAT_TICK_MODE=coalesce; none
+        // in stage A) leave in the same flush pass as the batch's.
         tick::maybe_tick(g_coalesce ? flush_tick_rooms : nullptr);
 
         // LESSON 8 — the flush/reap ordering.
