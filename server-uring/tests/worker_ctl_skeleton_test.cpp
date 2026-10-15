@@ -1,16 +1,16 @@
-// tests/app/worker_ctl_skeleton_test.cpp
+// tests/worker_ctl_skeleton_test.cpp
 //
 // Phase 2 skeleton smoke test: worker_ctl spawns a worker thread,
 // the worker constructs worker_engine via TLS Meyers, attaches, runs
 // an empty tick loop until request_stop, drains, publishes stopped,
 // and joins clean.
 //
-// Verifies the locked design from .omc/wiki/ctl-engine-split-pattern.md:
+// Verifies the lifecycle described in doc/thread_ctl.md and doc/worker_ctl.md:
 //   - role-token install in trampoline (gates worker_engine::instance())
-//   - three-state lifecycle (running → draining → stopped)
+//   - lifecycle (starting → running → draining → stopped)
 //   - kernel_tid published before state==running, observable post-running
 //   - request_stop idempotence
-//   - clean join under TSan + ASan
+//   - clean join (CI runs this suite under TSan; no ASan job builds it)
 //
 // Every case uses worker id 0. Ids are ROSTER INDICES (roster.h), not free
 // labels — worker_ctl traps on id >= k_worker_count because such a worker does
@@ -51,11 +51,10 @@ void spin_until_stopped(app::worker_ctl& w) noexcept {
 }
 
 void spin_until_kernel_tid(app::worker_ctl& w) noexcept {
-    // kernel_tid() may legitimately return 0 in the start()→trampoline
-    // race window even after is_running() is true (ctor default-inits
-    // _state to running, so observing running doesn't strictly imply the
-    // trampoline's release-publish has happened). Spin until the value
-    // is actually published.
+    // kernel_tid() returns 0 whenever it does not acquire-load running.
+    // The ctor default is starting, and the trampoline publishes the tid
+    // before it CAS-promotes to running, so a running observation implies
+    // a published tid. The spin is a retry, not a known race.
     while (w.kernel_tid() == 0) {
         lnx::this_thread::yield();
     }
@@ -116,7 +115,8 @@ TEST_CASE("app: worker_ctl::request_stop is idempotent",
 
 TEST_CASE("app: request_stop on starting ctl transitions to draining; worker short-circuits to stopped",
           "[app][skeleton][worker_ctl]") {
-    // Verifies the latent race surfaced by the wiki review: request_stop()
+    // Verifies the latent race recorded in
+    // design-notes/2026-05-25-handle-engine-split.md: request_stop()
     // arriving BEFORE the trampoline CAS-promotes starting→running must
     // still take effect. The simple CAS(draining, running) silently drops
     // the request when observed == starting; the worker then never sees

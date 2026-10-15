@@ -1,9 +1,9 @@
 #pragma once
-// app/session_table.h
+// src/session_table.h
 //
-// SessionManager authority table — the acceptor's fixed-capacity map from
+// Acceptor authority table — the acceptor's fixed-capacity map from
 // session_id to its record (state + owner + generation). Correctness-first
-// prototype per handoff: a flat inline array of config::k_session_capacity slots
+// prototype: a flat inline array of config::k_session_capacity slots
 // with linear scan on lookup. No std:: container (project no-STL policy); no
 // heap. A slot with id == k_invalid_session is free.
 //

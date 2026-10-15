@@ -14,12 +14,19 @@ handoff protocol — is
 Tiers 0–1 (foundation and primitives) live in the engine and are consumed
 here only through its installed public headers via `find_package(iouring_net)`.
 
+This directory's only guide is numbered 10 because it continues engine-uring/doc's 00–08 series; 09 (project split) became [design-notes/2026-05-14-project-split.md](../../design-notes/2026-05-14-project-split.md).
+
 ---
 
 ## Units, in dependency order
 
-Tiers depend only upward. Status is `landed` (built and tested) or
-`in-progress` (skeleton exists; the doc describes the skeleton).
+Tiers depend only upward. Status is `landed` (built, and its doc matches the
+header) or `in-progress` (skeleton exists; the doc describes the skeleton).
+`landed` does not mean tested. Only `mesh`, `session_table`, `worker_ctl` and
+`worker_engine` have cases of their own (see Tests below). `acceptor_ctl`,
+`acceptor_engine` and `main` are not exercised by any test, and the tier-2
+units are exercised only indirectly. Each unit doc's Test plan says which.
+The Depends column copies each unit doc's Depends line.
 
 ### Tier 2 — identity & mesh vocabulary
 
@@ -36,31 +43,34 @@ Tiers depend only upward. Status is `landed` (built and tested) or
 
 | Unit | Source | Status | Depends | Doc |
 |---|---|---|---|---|
-| `mesh` | `src/mesh.h` | landed | message, sds::pipe, check, types | [mesh.md](mesh.md) |
-| `session_table` | `src/session_table.{h,cpp}` | landed | config, session_id, session_record | [session_table.md](session_table.md) |
+| `mesh` | `src/mesh.h` | landed | config, message, sds::pipe, check, types | [mesh.md](mesh.md) |
+| `session_table` | `src/session_table.{h,cpp}` | landed | config, session_id, session_record, types | [session_table.md](session_table.md) |
 
 ### Tier 4 — thread control blocks & engines
 
 | Unit | Source | Status | Depends | Doc |
 |---|---|---|---|---|
-| `thread_ctl` | `src/thread_ctl.{h,cpp}` | landed | runtime/thread, sync/atomic, types | [thread_ctl.md](thread_ctl.md) |
-| `worker_ctl` | `src/worker_ctl.{h,cpp}` | landed | thread_ctl, config, mesh | [worker_ctl.md](worker_ctl.md) |
-| `acceptor_ctl` | `src/acceptor_ctl.{h,cpp}` | landed | thread_ctl, config, mesh | [acceptor_ctl.md](acceptor_ctl.md) |
-| `worker_engine` | `src/worker_engine.{h,cpp}` | in-progress | worker_ctl, thread_role | [worker_engine.md](worker_engine.md) |
-| `acceptor_engine` | `src/acceptor_engine.{h,cpp}` | in-progress | acceptor_ctl, thread_role | [acceptor_engine.md](acceptor_engine.md) |
+| `thread_ctl` | `src/thread_ctl.{h,cpp}` | landed | runtime/thread, sync/atomic, check, types | [thread_ctl.md](thread_ctl.md) |
+| `worker_ctl` | `src/worker_ctl.{h,cpp}` | landed | thread_ctl, config, mesh, roster, detail/thread_role, worker_engine, memory/packet_pool, runtime/thread, check | [worker_ctl.md](worker_ctl.md) |
+| `acceptor_ctl` | `src/acceptor_ctl.{h,cpp}` | landed | thread_ctl, config, mesh, roster, detail/thread_role, acceptor_engine, memory/packet_pool, runtime/thread, check | [acceptor_ctl.md](acceptor_ctl.md) |
+| `worker_engine` | `src/worker_engine.{h,cpp}` | in-progress | worker_ctl, detail/thread_role, thread_ctl (via worker_ctl), check, runtime/thread | [worker_engine.md](worker_engine.md) |
+| `acceptor_engine` | `src/acceptor_engine.{h,cpp}` | in-progress | acceptor_ctl, detail/thread_role, thread_ctl (via acceptor_ctl), check, runtime/thread | [acceptor_engine.md](acceptor_engine.md) |
 
 ### Tier 5 — supervisor
 
 | Unit | Source | Status | Depends | Doc |
 |---|---|---|---|---|
-| `main` | `src/main.cpp` | landed | roster, config, ctls, mesh, static_vector | [main.md](main.md) |
+| `main` | `src/main.cpp` | landed | roster, config, worker_ctl, acceptor_ctl, mesh, detail/thread_role, sds::static_vector, check, runtime/thread, types | [main.md](main.md) |
 
 Fourteen units, fourteen docs.
 
 ## What is not here
 
-The data path — protocol framing, worker-side session storage, rooms, the
-per-worker `io_uring` recv/send loop — has no source yet and therefore no doc.
+The data path (protocol framing, worker-side session storage, rooms, the
+per-worker `io_uring` recv/send loop) has no source yet and therefore no doc.
+The io_uring data path is planned (stage B, accepted 2026-09-03) and not started; the last code commit to server-uring (src or tests) is 253e88a (2026-09-01).
+The build plan is
+[`../../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md`](../../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md).
 Its shape is [`10-realtime-server-architecture.md`](10-realtime-server-architecture.md)
 § 7–8; the measurement it will be judged by is
 [`../../design-notes/2026-09-02-where-io-uring-becomes-meaningful.md`](../../design-notes/2026-09-02-where-io-uring-becomes-meaningful.md).

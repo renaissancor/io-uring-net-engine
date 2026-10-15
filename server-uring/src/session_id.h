@@ -1,11 +1,12 @@
 #pragma once
-// app/session_id.h
+// src/session_id.h
 //
-// Flat identity aliases shared by the SessionManager (acceptor) authority
+// Flat identity aliases shared by the acceptor's authority
 // table and the worker-side session cache. v1 keeps these as plain integer
 // aliases — strong wrapper structs (phantom-typed handles) can come later if
-// mixing a room_id where a session_id belongs ever bites. See handoff
-// "SessionManager Data" and project memory "chat-server-v1 data layout".
+// mixing a room_id where a session_id belongs ever bites. See
+// design-notes/2026-05-19-chat-server-data-layout.md and
+// design-notes/2026-05-23-session-account-data-model.md.
 //
 //   session_id  monotonic, process-unique. 0 is the reserved invalid id.
 //   account_id  fake guest identity for v1 (== session_id until DB/auth lands).

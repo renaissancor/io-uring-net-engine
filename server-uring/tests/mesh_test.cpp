@@ -1,7 +1,8 @@
-// tests/app/mesh_test.cpp
+// tests/mesh_test.cpp
 //
-// Framing + backpressure tests for the mesh layer (app/mesh.h) over a raw
-// sds::pipe. The pipe itself is stress-tested in sds/ring_buffer_test.cpp;
+// Framing + backpressure tests for the mesh layer (src/mesh.h) over a raw
+// sds::pipe. The pipe itself is stress-tested in
+// engine-uring/tests/sds/ring_buffer_test.cpp;
 // here we prove the WHOLE-FRAME contract framing adds on top: mesh_post
 // publishes header+body atomically via enqueue2 (no staging buffer),
 // mesh_try_recv only yields a complete frame, an incomplete frame consumes
@@ -225,7 +226,7 @@ TEST_CASE("mesh: two frames in flight across the wrap keep FIFO order",
 // rests entirely on ring_buffer::enqueue2 publishing the producer cursor once,
 // after both the header and the body regions have landed. That claim is
 // load-bearing for the whole mesh, and until this case it had no cross-thread
-// test at all: sds/ring_buffer_test.cpp's 1M-frame stress exercises the
+// test at all: engine-uring/tests/sds/ring_buffer_test.cpp's 1M-frame stress exercises the
 // single-region enqueue only.
 //
 // The pipe is deliberately tiny — a few frames of headroom — so the producer
@@ -235,7 +236,11 @@ TEST_CASE("mesh: two frames in flight across the wrap keep FIFO order",
 // What a failure looks like: if the cursor were published before the body
 // bytes were visible, a consumer would read a header whose body is still the
 // previous frame's — caught here as a payload mismatch, and caught by TSan as
-// the race it is. Run it under `make test PRESET=tsan`; CI does.
+// the race it is. CI runs it under TSan in the `concurrency-tsan` job
+// (.github/workflows/ci.yml): engine and server-uring both configured with
+// -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer"
+// -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread, then
+// `setarch "$(uname -m)" -R ctest --test-dir build/server-tsan`.
 
 namespace {
 

@@ -1,5 +1,5 @@
 #pragma once
-// app/acceptor_engine.h
+// src/acceptor_engine.h
 //
 // TLS-singleton body for the acceptor role. Constructed on first
 // instance() call FROM the owning acceptor thread (gated by the role-
@@ -43,7 +43,7 @@ private:
     acceptor_engine() noexcept;
     ~acceptor_engine() noexcept;
 
-    acceptor_ctl* _ctl = nullptr;   // plain ptr — single-owner per Lock 7
+    acceptor_ctl* _ctl = nullptr;   // plain ptr — only the owning thread touches the engine
 };
 
 }  // namespace app

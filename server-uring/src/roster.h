@@ -1,5 +1,5 @@
 #pragma once
-// app/roster.h
+// src/roster.h
 //
 // THE THREAD ROSTER — the complete, compile-time manifest of every thread this
 // process will ever run. Nothing spawns that is not named here.
@@ -7,7 +7,7 @@
 //   supervisor   1, always   main() itself; sole spawner, never runs an engine
 //   acceptor     1, always   listen/accept, session authority, handoff producer
 //   worker       k_worker_count, 1..8   owns fds + rings + rooms + its io_uring
-//   db           0 — deferred to v2 (see project memory "db thread deferred")
+//   db           0 — deferred to v2 (see doc/10 § 3 and § 10)
 //   logger       0 — deferred to v2
 //
 // The roster is FIXED BEFORE RUNTIME, not merely bounded. This is deliberate:
@@ -51,7 +51,8 @@ static_assert(k_worker_count <= 8,
               "\"acceptor\" / \"database\"); beyond 8, scale horizontally by process");
 
 // Mesh edges implied by the roster: one admission pipe + one close-notify pipe
-// per worker. Asserted against the wiring in main.cpp.
+// per worker. Not asserted today: nothing references this constant, and
+// main.cpp sizes its pipe arrays by k_worker_count directly.
 inline constexpr i32 k_mesh_edge_count = 2 * k_worker_count;
 
 // Every thread in the process: supervisor + acceptor + the worker pool.

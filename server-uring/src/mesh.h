@@ -1,5 +1,5 @@
 #pragma once
-// app/mesh.h
+// src/mesh.h
 //
 // Length-prefixed framing over a thread-mesh byte stream (sds::pipe).
 //
@@ -25,8 +25,8 @@
 // the pipe lacks room for the whole frame. That is a signal for the caller
 // (drop-and-close), never a resize trigger.
 //
-// Size limits: the TRANSPORT has no message cap — a frame is bounded only by
-// the pipe's capacity, same as a pipe(2). k_mesh_body_max below is a PROTOCOL
+// Size limits: the header's u16 size caps a body at 65,535 bytes, and the
+// pipe's capacity bounds a frame. k_mesh_body_max below is a PROTOCOL
 // bound: the largest body in the mesh vocabulary, used to size receive
 // buffers. Raise it when a new message body approaches it.
 

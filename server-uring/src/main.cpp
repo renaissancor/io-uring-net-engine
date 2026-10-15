@@ -1,11 +1,11 @@
-// app/main.cpp
+// src/main.cpp
 //
 // The supervisor — sole spawner and root of the supervision tree. main()
 // IS the supervisor thread; it never runs an engine. It brings up the
 // worker pool and the acceptor, blocks on a termination signal, then drives
 // an ordered shutdown.
 //
-// v1 boot (db deferred — see project memory "db thread deferred"):
+// v1 boot (db deferred — see doc/10 § 3; boot order is doc/10 § 3b):
 //   role token + name + signal mask
 //   -> LANDLORD: allocate the worker table up front
 //   -> spawn workers -> BARRIER (all running)

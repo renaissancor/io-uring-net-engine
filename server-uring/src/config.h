@@ -1,5 +1,5 @@
 #pragma once
-// app/config.h
+// src/config.h
 //
 // Runtime configuration. v1 placeholder — the worker_ctl ctor takes a
 // `const config&` so the signature is stable as fields land in Phase 2+
@@ -14,12 +14,13 @@
 namespace app {
 
 struct config {
-    // SessionManager authority-table size (compile-time: it backs a fixed
+    // Acceptor authority-table size (compile-time: it backs a fixed
     // inline session_record array, no heap). Fixed CAPACITY, not a ceiling on a
     // runtime value — the table is always exactly this many slots, which is why
     // it is `_capacity` and not `_max`. This is the correctness-milestone size,
-    // NOT a final MMO scale number; raise it once worker-side SoA/mmap session
-    // storage lands (see doc/10 §"Preserve: SoA").
+    // NOT a final MMO scale number; raise it once worker-side session storage
+    // lands (stage B § 2 raises it to 16,384; doc/10 § 4 is the ownership
+    // rule that storage follows).
     static constexpr usize k_session_capacity = 256;
 };
 

@@ -1,5 +1,5 @@
 #pragma once
-// app/worker_engine.h
+// src/worker_engine.h
 //
 // TLS-singleton body for the worker role. Constructed on first
 // instance() call FROM the owning worker thread (gated by the role-
@@ -18,8 +18,8 @@ class worker_engine {
 public:
     // TLS-Meyers singleton with role-token guard. Calling from any
     // non-worker thread (role-token != worker) traps LNX_CHECK BEFORE
-    // the static thread_local body is constructed — see .omc/wiki
-    // §"Engine construction protocol."
+    // the static thread_local body is constructed — see
+    // doc/detail/thread_role.md.
     static worker_engine& instance() noexcept;
 
     // Post-construction wiring: engine learns its ctl.
@@ -42,7 +42,7 @@ private:
     worker_engine() noexcept;
     ~worker_engine() noexcept;
 
-    worker_ctl* _ctl = nullptr;   // plain ptr — single-owner per Lock 7
+    worker_ctl* _ctl = nullptr;   // plain ptr — only the owning thread touches the engine
 };
 
 }  // namespace app

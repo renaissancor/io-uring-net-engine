@@ -1,5 +1,5 @@
 #pragma once
-// app/worker_ctl.h
+// src/worker_ctl.h
 //
 // Worker-role active-object control block. Composes thread_ctl for the
 // generic per-thread metadata + lifecycle, adds worker-specific cross-

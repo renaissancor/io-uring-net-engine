@@ -19,9 +19,9 @@ acceptor_engine& acceptor_engine::instance() noexcept {
 }
 
 acceptor_engine::acceptor_engine() noexcept {
-    // Skeleton: no listen socket, no io_uring_queue_init, no recv/send
-    // buffers, no pre-session pool. Those land here when accept + handoff
-    // are first wired.
+    // Skeleton: no listen socket, no accept loop. Those land here with the
+    // data path (stage B § 4). v1 gives the acceptor no recv/send buffers
+    // and no pre-session pool (doc/10 § 7).
 }
 
 acceptor_engine::~acceptor_engine() noexcept = default;
@@ -37,8 +37,9 @@ void acceptor_engine::run_loop() noexcept {
 
     // Phase 1 — running: empty tick (skeleton has no listen socket yet).
     // Bumps heartbeat each iteration so a future watchdog can observe
-    // liveness. Yields instead of busy-polling — the real body swaps this
-    // for io_uring multishot accept + the handoff push per the locked design.
+    // liveness. Yields instead of busy-polling. Stage B § 4 replaces the body
+    // with accept4 behind a 100 ms poll() and the adopt_session push of
+    // doc/10 § 7; multishot accept is a later refinement.
     while (_ctl->base._state->load_acquire()
            == static_cast<i32>(state::running)) {
         _ctl->base._heartbeat_seq->fetch_add(1);

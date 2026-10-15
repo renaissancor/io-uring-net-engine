@@ -20,7 +20,7 @@ thread_ctl::thread_ctl(i32 id, const char* name) noexcept
 i32 thread_ctl::kernel_tid() const noexcept {
     // Acquire-load on _state pairs with the release-store in the entry
     // trampoline that publishes running. Without this acquire, the read
-    // of _kernel_tid is unsynchronized. See wiki §"Trampoline pattern."
+    // of _kernel_tid is unsynchronized. See doc/thread_ctl.md § Invariants.
     if (_state->load_acquire() != static_cast<i32>(state::running)) {
         return 0;
     }

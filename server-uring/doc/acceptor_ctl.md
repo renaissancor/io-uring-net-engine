@@ -3,7 +3,7 @@
 > **Status:** landed
 > **Source:** `src/acceptor_ctl.h`, `src/acceptor_ctl.cpp`
 > **Namespace:** `app`
-> **Depends:** `thread_ctl`, `config`, `mesh`, `roster`, `detail/thread_role`, `acceptor_engine`, `check`
+> **Depends:** `thread_ctl`, `config`, `mesh`, `roster`, `detail/thread_role`, `acceptor_engine`, `memory/packet_pool`, `runtime/thread`, `check`
 
 ## Purpose
 

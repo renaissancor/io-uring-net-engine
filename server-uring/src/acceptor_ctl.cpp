@@ -48,7 +48,8 @@ void* acceptor_ctl::entry(void* self) noexcept {
     h->base._kernel_tid->store_release(lnx::this_thread::kernel_tid());
 
     // (4) TLS singletons construct on first call. The acceptor owns its own
-    //     packet_pool (pre-session recv buffers in the data-path phase).
+    //     packet_pool, but v1 gives the acceptor no pre-session recv buffers
+    //     (doc/10 § 7); nothing allocates from it on this thread today.
     mem::packet_pool::instance().prewarm();
     acceptor_engine& eng = acceptor_engine::instance();
     eng.attach(h);

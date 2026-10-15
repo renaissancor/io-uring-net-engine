@@ -1,11 +1,11 @@
 #pragma once
-// app/message.h
+// src/message.h
 //
 // Thread-mesh message vocabulary. Every cross-role message is a POD,
 // trivially-copyable struct so it can be blitted through a byte pipe
 // (sds::pipe<N>) with a plain memcpy — no serialization, no heap, no vtables.
-// See mesh.h for the framing functions and wiki
-// inter-thread-comms-spsc-mesh-pattern for the mesh rule.
+// See mesh.h for the framing functions and doc/10 § 4 (invariant 4) for
+// the mesh rule.
 //
 // Frame in the pipe:  [ app_msg_header | body bytes ]
 //   header.size = number of BODY bytes that follow the header (NOT counting

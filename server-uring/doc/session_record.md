@@ -7,7 +7,7 @@
 
 ## Purpose
 
-The per-slot record held by the SessionManager (acceptor) `session_table`: a
+The per-slot record held by the acceptor's `session_table`: a
 session's identity, its lifecycle state, and which worker currently owns its
 fd. It is the id → state and id → owner mapping only; it holds no fd, no I/O
 rings, and no room or entity data.
@@ -17,7 +17,7 @@ rings, and no room or entity data.
 ```cpp
 namespace app {
 
-// SessionManager-side lifecycle. Distinct from the thread `state` enum — this
+// Acceptor-side lifecycle. Distinct from the thread `state` enum — this
 // tracks a session's journey through the mesh, not a thread's runtime.
 enum class session_state : u08 {
     accepted,       // fd accepted, id minted, not yet handed to a worker
@@ -65,8 +65,9 @@ struct session_record {
 
 ## Notes
 
-- `session_state` is `u08`, so `session_record` is 32 bytes on x86-64 with
-  padding after `owner_worker` and `state`. `session_table` stores
+- `session_record` is 32 bytes on x86-64. Its layout is `id` at 0,
+  `generation` at 8, 4 bytes of padding so `account` (a `u64`) lands at 16,
+  `owner_worker` at 24, `state` (a `u08`) at 28, and 3 bytes of tail padding. `session_table` stores
   `config::k_session_capacity` (256) of them inline — 8 KiB, no heap.
 - The struct is aggregate-initialisable and has no constructor;
   `session_table` writes every field explicitly on allocate and remove.

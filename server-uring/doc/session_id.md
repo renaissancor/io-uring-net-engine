@@ -7,7 +7,7 @@
 
 ## Purpose
 
-The integer identity vocabulary used by the SessionManager authority table
+The integer identity vocabulary used by the acceptor's authority table
 (`session_record`, `session_table`) and by the mesh messages that cross from
 acceptor to worker and back. Plain aliases over fixed-width integers plus the
 two reserved sentinel values.

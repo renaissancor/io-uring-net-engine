@@ -1,6 +1,6 @@
-// tests/app/session_table_test.cpp
+// tests/session_table_test.cpp
 //
-// SessionManager authority-table behavior: id minting, generation guard,
+// Acceptor authority-table behavior: id minting, generation guard,
 // state/owner transitions, removal + slot reuse, and full-table refusal. This
 // is the acceptor-side truth map; it holds no fd or ring state.
 

@@ -17,7 +17,7 @@ compile-time constant: the capacity of the acceptor-side `session_table`.
 namespace app {
 
 struct config {
-    // SessionManager authority-table size (compile-time: it backs a fixed
+    // Acceptor authority-table size (compile-time: it backs a fixed
     // inline session_record array, no heap). Fixed CAPACITY, not a ceiling on a
     // runtime value — the table is always exactly this many slots, which is why
     // it is `_capacity` and not `_max`.

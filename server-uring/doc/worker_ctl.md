@@ -3,7 +3,7 @@
 > **Status:** landed
 > **Source:** `src/worker_ctl.h`, `src/worker_ctl.cpp`
 > **Namespace:** `app`
-> **Depends:** `thread_ctl`, `config`, `mesh`, `roster`, `detail/thread_role`, `worker_engine`, `check`
+> **Depends:** `thread_ctl`, `config`, `mesh`, `roster`, `detail/thread_role`, `worker_engine`, `memory/packet_pool`, `runtime/thread`, `check`
 
 ## Purpose
 

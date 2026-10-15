@@ -1,5 +1,5 @@
 #pragma once
-// app/acceptor_ctl.h
+// src/acceptor_ctl.h
 //
 // Acceptor-role active-object control block. Mirrors worker_ctl: composes
 // thread_ctl for the generic per-thread metadata + lifecycle, spawns

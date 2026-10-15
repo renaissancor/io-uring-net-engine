@@ -1,11 +1,12 @@
 #pragma once
-// app/session_record.h
+// src/session_record.h
 //
-// SessionManager (acceptor) authority record — the global truth for a session's
+// Acceptor authority record — the global truth for a session's
 // identity, lifecycle state, and current owner worker. This is NOT the
 // worker-side session object: it holds NO fd read/write ownership, NO recv/send
-// rings, and NO room/entity state. Those live worker-side under the locked
-// SoA/mmap session layout (see handoff "Preserve: SoA Session Storage").
+// rings, and NO room/entity state. Those will live worker-side, in the
+// session storage planned by
+// design-notes/2026-09-03-stage-b-the-io-uring-data-path.md § 2.
 //
 // The acceptor stays authoritative for id -> state and id -> owner even after
 // it hands the fd to a worker; "authority" here means the mapping, not the I/O.
@@ -15,7 +16,7 @@
 
 namespace app {
 
-// SessionManager-side lifecycle. Distinct from the thread `state` enum — this
+// Acceptor-side lifecycle. Distinct from the thread `state` enum — this
 // tracks a session's journey through the mesh, not a thread's runtime.
 enum class session_state : u08 {
     accepted,       // fd accepted, id minted, not yet handed to a worker

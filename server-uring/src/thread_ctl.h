@@ -1,13 +1,13 @@
 #pragma once
-// app/thread_ctl.h
+// src/thread_ctl.h
 //
 // Universal per-thread metadata: identity, atomic lifecycle state,
 // kernel tid cache, heartbeat counter, OS thread handle. Composed by
-// every role-specific control block (worker_ctl, db_ctl,
-// supervisor_ctl) — never inherited.
+// every role-specific control block (worker_ctl and acceptor_ctl today)
+// — never inherited.
 //
-// See .omc/wiki/ctl-engine-split-pattern.md for the locked design.
-// State transitions follow .omc/wiki/worker-lifecycle-three-state-protocol.md.
+// The ctl/engine split is design-notes/2026-05-25-handle-engine-split.md.
+// State transitions are described in doc/thread_ctl.md and doc/10 § 3b.
 
 #include "runtime/thread.h"
 #include "sync/atomic.h"
@@ -22,9 +22,8 @@ namespace app {
 // would clobber the draining write. The trampoline therefore CAS-promotes
 // starting→running; if the CAS loses, the worker exits via the rare
 // "stopped during startup" path. The runtime three-state contract
-// (running → draining → stopped) per
-// .omc/wiki/worker-lifecycle-three-state-protocol.md is unchanged;
-// `starting` is purely a pre-running sentinel.
+// (running → draining → stopped) is unchanged; `starting` is purely a
+// pre-running sentinel.
 enum class state : i32 {
     starting = 0,
     running  = 1,
@@ -59,7 +58,7 @@ struct thread_ctl {
     i32         kernel_tid()  const noexcept;
 
     // Mutators — generic across roles.
-    void        request_stop() noexcept;   // CAS running→draining; idempotent
+    void        request_stop() noexcept;   // CAS starting|running→draining; idempotent
     void        join()         noexcept;   // waits for thread exit + post-asserts stopped
 
     // Data — public for composition; the role-specific ctl's entry()

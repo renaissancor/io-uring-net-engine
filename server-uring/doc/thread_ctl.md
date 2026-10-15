@@ -90,8 +90,9 @@ struct thread_ctl {
   ordering. `kernel_tid()` acquire-loads `_state` first and returns 0 unless it
   sees `running`, so a nonzero return is always the real tid.
 - **Name is bounded:** the constructor copies at most 15 bytes plus NUL; a null
-  `name` yields the empty string. Role ctls overwrite `_name` in their own
-  constructors.
+  `name` yields the empty string. `worker_ctl` passes `""` and then writes
+  `worker_<id>` into `_name` in its own constructor (`src/worker_ctl.cpp:16-26`).
+  `acceptor_ctl` passes `"acceptor"` here and never overwrites it.
 - **Each atomic sits on its own cache line** (`lnx::cache_aligned`), so
   supervisor polling of `_state` does not contend with the owner's
   `_heartbeat_seq` writes.
@@ -112,8 +113,9 @@ struct thread_ctl {
 - `thread_ctl` never spawns anything. `start()` belongs to the composing role
   ctl, which move-assigns an `lnx::thread` into `_thread`; that move-assign
   traps if `_thread` is already joinable, which is what prevents double-start.
-- `_heartbeat_seq` is declared and zero-initialised but no unit in `src/`
-  currently increments or reads it.
+- `_heartbeat_seq` is incremented once per loop iteration by both engines
+  (`src/worker_engine.cpp:45`, `src/acceptor_engine.cpp:45`). Nothing reads
+  it; no watchdog is built.
 - The header names `db_ctl` and `supervisor_ctl` as composers; only
   `worker_ctl` and `acceptor_ctl` exist (the roster defers db to v2).
 

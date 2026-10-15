@@ -2,10 +2,12 @@
 
 The chat/game server built **on top of** `engine-uring`. The runtime layer —
 the 3-role supervisor / acceptor / worker boot spine, the SPSC thread mesh
-(`sds::pipe` framed by `app/mesh.h`), and the SessionManager `app::session_table` authority
-map — lives here with its tests, moved out of the engine tree the day the
-boundary became consumable. The room-chat data path on top of it is the
-current work.
+(`sds::pipe` framed by `src/mesh.h`), and the acceptor's `app::session_table`
+authority map — lives here with its tests, moved out of the engine tree the
+day the boundary became consumable. The io_uring data path is planned (stage
+B, accepted 2026-09-03) and not started; the last code commit to
+server-uring (src or tests) is 253e88a (2026-09-01). The build plan is
+[`../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md`](../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md).
 
 The boundary rule is unchanged and now enforced by the build: the product
 consumes the engine through `find_package(iouring_net)` against an install
@@ -42,7 +44,9 @@ a worker-count sweep stays cheap to benchmark (see `src/roster.h`).
 - `src/` — the runtime: supervisor/acceptor/worker engines and controls,
   thread roles, session table, mesh, roster. `main.cpp` builds `uring-server`.
 - `tests/` — Catch2 suite for the mesh, session table, and worker control,
-  linking the same objects the server ships.
+  linking the same objects the server ships: 18 `TEST_CASE`s (mesh 9, session
+  table 6, worker_ctl 3). `main.cpp` and the acceptor are not exercised by
+  any test.
 - `doc/` — [`10-realtime-server-architecture.md`](doc/10-realtime-server-architecture.md)
   (the runtime shape, ownership invariants, v1 milestone) and per-unit specs
   as they land.
@@ -55,6 +59,4 @@ surface. Read it for the boundary. Ignore its repo topology: it argued for a
 separate repository, that argument was rejected, and the banner at the top of
 it says so.
 
-Still owed from the discarded earlier scaffold: a probe that round-trips
-bytes through the *installed* `sds::ring_buffer`, so the seam fails loudly at
-test time instead of silently resolving headers from the source tree.
+The probe owed from the discarded earlier scaffold is `server-epoll`'s `server-sds` ([`../server-epoll/doc/server_sds.md`](../server-epoll/doc/server_sds.md)): it is built against the *installed* prefix, so a header missing from the public `FILE_SET` fails CI. CI builds it and never runs it, so bytes do not yet round-trip through the installed `sds::ring_buffer<N, ring_sync::single>` the socket path will use at test time. The `ring_sync::spsc` instantiation is exercised at test time by this directory's mesh tests, because `sds::pipe` is an alias for it (`engine-uring/src/sds/pipe.h:40`).
