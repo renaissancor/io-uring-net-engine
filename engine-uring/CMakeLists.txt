@@ -54,7 +54,8 @@ target_sources(iouring_net
       src/sds/pipe.h
       src/sds/ring_buffer.h
       src/sds/static_vector.h
-      src/sync/atomic.h)
+      src/sync/atomic.h
+      src/sync/mutex.h)
 
 target_include_directories(iouring_net PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
@@ -78,7 +79,7 @@ iouring_net_apply_warnings(iouring_net)
 # automatically private. New public surface is added by amending the
 # FILE_SET FILES list (one line per header), making boundary changes
 # reviewable line-by-line. Referenced by design-notes/2026-05-14-project-split.md §
-# "The contract surface" and server-uring/docs/07-ci.md §
+# "The contract surface" and design-notes/game-server/docs/07-ci.md §
 # "Boundary enforcement".
 install(TARGETS iouring_net
   EXPORT iouring_netTargets
