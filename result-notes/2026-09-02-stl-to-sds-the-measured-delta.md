@@ -311,3 +311,41 @@ a knob because the row is worth having; not the default.
 - `client-bench/src/netutil.cpp` — `read_available` (C1), `rx_slab_*` and `send_frame` (C2); `client-bench/tools/cpusample.py` — the client-side CPU evidence.
 - [`2026-08-30-what-limits-the-server.md`](2026-08-30-what-limits-the-server.md) § 2 — the pair rule every collapse here was read with; § WSL2 — finding 7's cause.
 - [`2026-09-01-where-the-epoll-server-saturates.md`](2026-09-01-where-the-epoll-server-saturates.md) — the 1024 B cliff the `sds::` server moved.
+
+## Corrections (2026-10-15)
+
+Appended by the 2026-10-15 documentation review. The record above is unchanged.
+
+- **Finding 4 needs the § 6 pointer.** Finding 4 reads "`sds::` lossless at
+  12M, shedding at 14M — +20 %". The italic closing note in § 6 re-reads the
+  12M sds rung as void under the current instrument, so the sds 64 B ceiling
+  is lossless at 10M, off the latency scale at 12M, shedding at 14M, and
+  "+20 %" is a bracket. Finding 8 carries "see § 6". Read finding 4 with the
+  same pointer.
+- **Finding 7's ranges are not in the tables.** It gives the STL 3M row as
+  p50 18.6–20.6 ms and p99 39–204 ms. The STL 3M rows in § 2.3, § 3.1 and
+  § 3.3 read p50 18.5–19.6 ms and p99 38.9–75.7 ms. No table in the note has
+  a 3M p99 above 75.7 or a p50 of 20.6. The 204 has no row behind it. The
+  nearest value is the 10M STL p99 of 209.1 in § 3.1, a different load.
+  § 2.3 prose (:128) repeats "18.5–20.6"; the upper end is likewise
+  unsupported by a table row.
+- **Finding 8 and § 6 cite an 8M/12-node row with self-lag p99 25 ms that is
+  not in this note's tables.** The only row with self-lag near
+  25 ms is § 2.2 "base (earlier run)": offered 10M on 12 nodes, achieved
+  8.29M (83 %), self-lag p99 25.8 ms, 3,460 closes, verdict `[VOID]` fan-out.
+  It voided. The row that shows finding 8's blind spot is § 4's sds 12M row:
+  16 nodes, self-lag p99 3.83 ms, latency p99 censored at 1 s, `[ OK ]`.
+  The same misdescription was copied into `client-bench/README.md` and the
+  `traffic.cpp` and `merge.py` comments; they now name the § 4 row.
+- **"Recorded 2026-08-30" at 3M/10k has two different p50s in that note.**
+  § 2.3's first row quotes p50 18.5, p90 32.8, self-lag 0.016. In
+  [`2026-08-30`](2026-08-30-what-limits-the-server.md), § 1 (the
+  constant-load table, 10,008 conns at a 33.3 ms interval) reads p50 18.35,
+  p90 32.82, and § 2 (the target-3M row) reads p50 23.5, self-lag 0.016. So
+  this row's p90 is from § 1 and its self-lag from § 2.
+  [`2026-09-01`](2026-09-01-where-the-epoll-server-saturates.md) § 0
+  re-ran the § 2 row (3,001,961/s). The two notes compare against different
+  2026-08-30 runs.
+- **`README.md` in § 3.1 ("as README.md says of the kernel share") now means
+  [`2026-08-17-epoll-baseline-fleet.md`](2026-08-17-epoll-baseline-fleet.md)
+  § "Where the time goes".** The record moved there on 2026-10-15.

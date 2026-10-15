@@ -225,3 +225,24 @@ high reading has ever meant anything.
 - `client-bench/merge.py` — the same gate on the fleet verdict.
 - `server-epoll/server.cpp:162` — `queue_send`, `k_send_cap`, and the close that ends a shedding rung.
 - [`2026-08-30-what-limits-the-server.md`](2026-08-30-what-limits-the-server.md) — §2 is the gap this closes, §3 the model this corrects, §5 the defect this repeats.
+
+## Corrections (2026-10-15)
+
+Appended by the 2026-10-15 documentation review. The record above is unchanged.
+
+- **The 1024 B GB/s column was computed with 1016 B per delivery, not the 1028
+  stated at § 2.** Achieved × 1028 B gives 1.24, 1.55, 1.75 and 1.82 GB/s for
+  rates 12, 15, 17 and 20. The printed 1.22, 1.53, 1.73 and 1.80 are achieved
+  × 1016 B. The note's own 0.572 ns/B (§ 4) is 1/1.75 GB/s, so § 4 used 1028.
+  [`2026-09-02`](2026-09-02-stl-to-sds-the-measured-delta.md) § 4.1 quotes
+  "1.70M / 1.75 GB/s", which is the 1028 B value. The ≈1.78 GB/s ceiling is the
+  mean of 1.75 (1024 B) and 1.81 (512 B) and stands.
+- **512 B, rates 25 and 30: the GB/s cells are high.** Achieved × 516 B gives
+  1.29 GB/s (2,500,588/s) and 1.55 GB/s (3,000,834/s), not 1.36 and 1.63.
+  Rates 35 and 40 compute correctly (1.81, 1.68).
+- **`server.cpp:162` (§ 3 and the rationale links) has drifted.** It was right
+  at `b15e077`. The close that ends a shedding rung is the over-cap
+  `[drop] … send buffer over cap` printf and `doom()` in `queue_send`, now at
+  `server-epoll/server.cpp:189`. The tick work added a second identical check
+  in `queue_tick_frame` (its printf at `:205`). Line numbers move with every
+  comment edit; the function names do not.

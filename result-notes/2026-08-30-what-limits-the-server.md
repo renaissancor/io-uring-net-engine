@@ -211,3 +211,29 @@ or stalled.
   — defect 3b is §4 here, with the fleet on the wrong side of it.
 - `README.md` "One process cannot verify itself" — §4 quantifies it, and the
   recorded baseline is understated by 3–5×.
+
+## Corrections (2026-10-15)
+
+Appended by the 2026-10-15 documentation review. The record above is unchanged.
+
+- **Two 3M/10k p50s, from two tables.** § 1's 10,008-connection row (send
+  interval 33.3 ms, 3,004,007 deliveries/s) reads p50 18.35 ms. § 2's
+  target-3M row (3,001,961 deliveries/s, self-lag p99 0.016) reads p50 23.5 ms.
+  Both are 3M deliveries/s on about 10k connections at 100 % CPU, from
+  separate runs, and the note does not say which is the reference.
+  [`2026-09-01`](2026-09-01-where-the-epoll-server-saturates.md) § 0 re-ran
+  the § 2 row. [`2026-09-02`](2026-09-02-stl-to-sds-the-measured-delta.md)
+  § 2.3 quotes "recorded 2026-08-30" with p90 32.8 (the § 1 row) and
+  self-lag 0.016 (the § 2 row). The 28 % gap between the two p50s is of the
+  size 2026-09-02 finding 7 later called run-to-run variance on this box.
+- **The rationale links at :208-209 do not resolve from `result-notes/`.**
+  `src/traffic.cpp` is
+  [`../client-bench/src/traffic.cpp`](../client-bench/src/traffic.cpp), and
+  `merge.py` is [`../client-bench/merge.py`](../client-bench/merge.py). The
+  note was written in `client-bench/design/`, moved out by `117a17c` and
+  renamed into `result-notes/` by `4162312` (both 2026-08-31).
+- **`README.md` in this note means the fleet baseline record.** The header's
+  "baseline table in `README.md`", § 2's "the range `README.md` records" and
+  the last rationale link ("One process cannot verify itself") all point at
+  the record that moved on 2026-10-15 to
+  [`2026-08-17-epoll-baseline-fleet.md`](2026-08-17-epoll-baseline-fleet.md).

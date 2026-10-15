@@ -207,3 +207,27 @@ matters, not a special investigation.
 - `../server-epoll/README.md` lesson 8 — defect 1 from the server's side.
 - Commits `2dfe667` (fleet mode + defect 3), `674cda5` (defect 2),
   `5f5954d` in `server-epoll` (defect 1).
+
+## Corrections (2026-10-15)
+
+Appended by the 2026-10-15 documentation review. The record above is unchanged.
+
+- **§ 1 and § 3b's numbers were overtaken; the defects were not.** § 1's
+  "knee at ~700k, 92 % kernel" and § 3b's single-process ladder describe the
+  server as the instrument saw it that day.
+  [`2026-08-30`](2026-08-30-what-limits-the-server.md) § 2 held the same
+  server at 100 % CPU from 3M to 10M deliveries/s with the kernel share
+  falling 86 → 77 %, and
+  [`2026-09-01`](2026-09-01-where-the-epoll-server-saturates.md) reached the
+  real ceiling, byte-bound at ≈1.78 GB/s. Defects 2, 3 and 3b still match the
+  code (`client-bench/src/traffic.cpp`, the per-socket stamp and the
+  three-level verdict).
+- **`README.md` in this note is the fleet baseline record.** The header's
+  "numbers in `README.md`" and the first rationale link (§ "One process
+  cannot verify itself") now resolve to
+  [`2026-08-17-epoll-baseline-fleet.md`](2026-08-17-epoll-baseline-fleet.md),
+  where that record moved on 2026-10-15.
+- **The second rationale link (:206), `README.md` § "What it measures", is
+  [`../client-bench/README.md`](../client-bench/README.md).** The note was
+  written in `client-bench/design/`, where `README.md` was the instrument's
+  README. From `result-notes/` it resolves to the wrong file.

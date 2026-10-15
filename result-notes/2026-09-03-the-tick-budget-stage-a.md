@@ -364,3 +364,63 @@ this note); `VOID` on 10k × `L ≥ 30` is the censored gate.
   for the noise § 4 met again.
 - [`2026-09-02-stl-to-sds-the-measured-delta.md`](2026-09-02-stl-to-sds-the-measured-delta.md)
   § 6 — finding 8 and its fix, which gated the 10k rows here.
+
+## Corrections (2026-10-15)
+
+Appended by the 2026-10-15 documentation review. The record above is unchanged.
+Every count below is from
+[`data/2026-09-03-ticksweep-stage-a.csv`](data/2026-09-03-ticksweep-stage-a.csv).
+
+- **"Finding 7 of `2026-08-30`" is finding 7 of
+  [`2026-09-02`](2026-09-02-stl-to-sds-the-measured-delta.md).** 2026-08-30
+  has findings 1–6 only. Run-to-run variance on this box is 2026-09-02
+  finding 7. The wrong citation appears three times: finding 8, § 4 "Pass 1",
+  and the 2026-08-30 rationale link.
+- **Pass 1's voids were not "five by the ratio".** The sixteen pass-1
+  `W = 64` cells hold seven `VOID`s. Four are the ratio gate: 300/0, 300/10,
+  1000/0 and 3000/0. One is censored with zero server closes: 3000/100. Two
+  are 10k × `L ≥ 30`, for which see the gate item below.
+- **Self-lag ranges.** Pass 1 `W = 64` reads 0.037–13.3 ms over the thirteen
+  cells that have a value, not 2.6–13 ms. Four sit under 2.6 ms: 10000/10
+  (0.037), 3000/30 (0.363), 3000/10 (1.067) and 300/30 (1.350). Pass 2
+  `W = 64` reads 0.003–0.032 ms, not 0.003–0.02.
+- **"Three later cells show 1.2–2.5 ms" is five cells**, all pass 2: `W = 512`
+  1000/0 (1.217) and 3000/0 (2.539); `W = 4096` 300/30 (1.759), 1000/0
+  (1.653) and 1000/30 (2.337). All five are `OK`.
+- **The appendix rule "`VOID` in pass 1 `W = 64` cells with self-lag above
+  ~1 ms is the ratio gate" has counterexamples.** Seven pass-1 `W = 64` cells
+  above 1 ms are `OK`: 300/30 (1.350), 300/100 (3.703), 1000/10 (4.823),
+  1000/30 (4.350), 1000/100 (4.839), 3000/10 (1.067) and 10000/0 (13.308).
+  Self-lag above the 1 ms floor is necessary for a ratio void, not
+  sufficient. The ratio against latency p99 decides.
+- **The 10k × `L ≥ 30` voids are attributed to the censored gate without
+  evidence.** Finding 9 and § 4 say every such row voided on "fleet latency
+  p99 is past the 1s histogram range". The CSV's `closes` column (the
+  server's own "send buffer over cap" count) records 8,350, 1,972, 8,510,
+  3,180, 8,650, 8,820, 8,420 and 8,980 closes in those eight cells, against
+  10,002 connections. The note never mentions them. `merge.py` checks
+  connection loss (`merge.py:249` at `95cd10e`) before the censored p99
+  (`:268`), so if the clients counted those closes the loss gate fired
+  first. The CSV cannot say which: its `verdict` column keeps only the word
+  `VOID`, and stage A ran `ticksweep.py` before `99f00aa`, whose strict
+  `\(` regex never captures a self-lag from either message, so the blank
+  `lag_p99` column carries no information. The gate that fired is
+  unverified without the fleet logs. The server-side phases of these rows
+  are unaffected; their client columns were already not read.
+- **Calibration count.** § Method says "61 of 64 cells calibrated at
+  0.56–0.59 iters/ns; one at 0.55 and one at 0.43", which sums to 63. The CSV
+  has 62 at 0.56–0.59, one at 0.55 (pass 2, 10000/0, `W = 512`) and one at
+  0.43 (pass 1, 1000/30, `W = 64`).
+- **P1 caveat. The verdict stands as recorded; its basis is weaker than the
+  text says.** The working-set note defines P1 as the per-active-connection
+  cost of the epoll *drain* at `N = 10,000`, `L = 0`, rising 20–40 % from
+  `W = 64` to `W = 4096`, with under 10 % as not material. § 3 measures that
+  drain at 8.773 → 10.728 ms per period, 0.877 → 1.073 µs per input:
+  +0.20 µs, **+22 %, inside the predicted band**. "Falsified" rests on two
+  further steps. The rise is attributed to the handler's walk of the
+  sender's block, and the residual is compared against the 15.6 µs total
+  I/O at `N = 1000` rather than against the drain P1 names. § 6 says the
+  confound behind the attribution (a knob that skips the handler's block
+  walk) was never closed. Until it is, the measured result is "the drain
+  rose by the predicted amount, and the rise is not shown to be in the
+  syscalls".

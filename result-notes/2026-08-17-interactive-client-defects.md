@@ -128,3 +128,17 @@ characters.
 - [`2026-08-17-three-instrument-defects.md`](2026-08-17-three-instrument-defects.md)
   — the other three found the same day, all by disagreement rather than by
   inspection. These three were found by use.
+
+## Corrections (2026-10-15)
+
+Appended by the 2026-10-15 documentation review. The record above is unchanged.
+
+- **The nick length behind § 2's numbers is ambiguous.** The cap is
+  `1024 − len(nick) − len(": ")` (`client-bench/chatcli.py`, `chat_budget()`;
+  `server-epoll/server.cpp` assembles `c.nick + ": "`). The table says "a
+  6-byte nick" and its rows (delivered up to 1016 B) fit that: 1024 − 6 − 2.
+  The verification line, "1019 B delivered, 1020 B refused", fits a 3-byte
+  nick: 1024 − 3 − 2 = 1019. Either the two used different nicknames or one
+  figure is wrong. The note names neither nickname, so which is unverified. The rule is unaffected. Also, "the
+  width of the middle band is exactly `len("nick: ")`" means the nickname
+  plus the two-byte separator, not the literal six-character string.

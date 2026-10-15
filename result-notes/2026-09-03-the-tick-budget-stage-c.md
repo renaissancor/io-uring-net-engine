@@ -228,3 +228,81 @@ fan-out below band at `L = 30 µs`, censored p99 at `L = 100 µs`.
   — the type-102 entry parser.
 - [`2026-08-30-what-limits-the-server.md`](2026-08-30-what-limits-the-server.md)
   — the per-byte constant the 1 KB send cost agrees with.
+
+## Corrections (2026-10-15)
+
+Appended by the 2026-10-15 documentation review. The record above is unchanged.
+Every cell value below is from
+[`data/2026-09-03-ticksweep-stage-c.csv`](data/2026-09-03-ticksweep-stage-c.csv).
+
+- **The 10k × 100 µs voids are attributed to the censored gate against the
+  CSV.** § 3 and the appendix say these two cells voided on the censored p99.
+  This run used `ticksweep.py` from `99f00aa`, whose self-lag regex
+  (`ticksweep.py:88`, `self-lag p99 \(?`) was loosened in that commit
+  precisely so that it captures the censored message's "(self-lag p99 …ms".
+  `lag_p99` is blank in all four `VOID` rows. So the censored message was
+  not what those logs printed, unless the log was cut short. Delivery in the
+  two cells was 186,734 and 178,959 per second, about 6 % of the 3M offered,
+  with zero server closes. `merge.py` checks fan-out first, and a fan-out
+  void prints no self-lag. Fan-out is the likely gate. It is unverified
+  without the fleet logs, which are not in the repo.
+- **"0.000+" in the 10000/100 pass-1 row is not a latency.** `merge.py:55`
+  (at `95cd10e`), in `pct()`, returns `len(self.counts) and …`, which is 0,
+  with the beyond-range flag set, when every sample sits in the overflow
+  bucket. The printed "0.000+" means all latency samples were past 1 s.
+- **"0.3 ms — the drain p50 of every such cell, in both stages" (§ 3) holds
+  for two cells.** Past-boundary cells (wakes p50 1–2) read: stage C 3000/10
+  0.318 / 0.375 and 10000/10 0.378 / 0.523, which fit. Stage C 10000/30 reads
+  0.000 / 3.893 and 10000/100 0.040 / 9.512. Stage A 3000/10 reads
+  1.299 / 1.128, 10000/30 3.430 / 2.830 and 10000/100 6.431 / 10.985
+  (pass 1 / pass 2).
+- **The room walk is 0.1 ms per 1,000 players, not 0.4 ms at 1,000 × 30.**
+  § 1 and finding 8 put it at 0.03–0.13 ms for 300–1,000 (tick p50 at
+  `L = 0`: 0.029–0.035 at 300, 0.101–0.127 at 1,000). § 2 says "the room
+  walk added 0.4 ms" for the 1,000 × 30 µs cell. Its tick p50 reads 29.451 /
+  30.353 against stage A's pass-2 30.259, so the 0.4 ms has no cell behind
+  it. Stage A's pass-1 twin (22.932) is its 0.43 calibration outlier.
+- **Calibration outliers went unreported.** The CSV has 0.43 iters/ns at
+  10000/10 pass 1, whose tick ran 77.5 ms against 100 nominal (0.78 of
+  nominal; 0.43 / 0.56 = 0.77). It has 0.61 at 300/30 pass 2, whose tick ran
+  9.88 ms against 9.0. § 2's "8.9–9.9 / 9.0" includes the second without
+  saying so, and its "99–100 / 100" leaves out the first. Two more cells
+  calibrated low, 0.40 (300/0 pass 2) and 0.47 (1000/0 pass 2), but at
+  `L = 0` no spin runs, so they cost nothing.
+- **The per-byte constant is the superseded one.** § 1 credits the +0.5 µs
+  of a 1 KB send over a 100 B send to "the 0.4 ns/byte of `2026-08-30`".
+  [`2026-09-01`](2026-09-01-where-the-epoll-server-saturates.md) § 4 had
+  already replaced that fit with a measured 0.554–0.572 ns per wire byte. At
+  0.55–0.57 ns/B the ~900 extra bytes cost ~0.5 µs, which matches the
+  measurement. At 0.4 they would cost ~0.36 µs. The design note's ~0.4 µs
+  payload term uses the same old constant.
+- **"Predicted 3.1 µs" (finding 1) and "the 2.7 µs prediction" (rationale
+  links) are the same prediction at two stages.** 2.7 µs is stage A § 1.1:
+  1.25 + 1.43 µs, one 100 B send per player. The stage C design note adds
+  its § 2 payload term, ~0.4 µs for a ~1 KB frame, and tabulates ~3.1 µs.
+  Its opening prose still says ~2.7. The measured 2.9–3.6 µs is read
+  against 3.1.
+- **P4 is stated in the wrong units.** Finding 1 gives P4 as µs per input.
+  The design note defines P4 as the flush at `N = 1000`: about 1.9 ms, failed
+  above 4 ms. The measured flush p50 is 1.951–2.188 ms, which confirms P4 on
+  its own terms. The per-input figures compare against the design note's
+  table, not against P4.
+- **P5 caveat. The verdict stands as recorded.** "Wakes ≈ active
+  connections" holds at 300 (295–296) and 1,000 (912–929, 0.91–0.93 `N_a`).
+  At 3,000 the wakes are 1,265–1,447, about 0.45 `N_a`, in a cell at 49 %
+  CPU that is not saturated. There, one wake carries about two inputs. P5's
+  claim that the receive side still pays one wake per input is true at
+  300–1,000 and overstated at 3,000.
+- **P7's fan-out figures cannot be checked from the repo.** "Fan-out
+  10.00–10.04" (finding 4, § 3) and "fan-out 5.18" (§ 3) come from fleet
+  logs that were not kept. Neither CSV has a fan-out column. The `closes`
+  column is zero in every stage C cell, which supports "zero closes". The
+  client's `lost_conns` is not in the CSV.
+- **The receive-side prediction has three versions.** Stage A § 5 item 3:
+  receive ~0.1–0.2 µs, total ~2.7 → ~0.5 µs per active connection per tick.
+  This note's § 4 item 3: receive ~0.1–0.2 µs, total ~3 → ~0.5–0.7 µs,
+  30 % → ~6 % at 3,000. Stage B § 6 restated this as P8 with a looser bar;
+  read P8 as the prediction of record. P8 puts the drain per input at
+  0.3–0.5 µs with failure above 0.7 µs, and the total at 0.6–1.0 µs per
+  input, 6–9 % at 3,000
+  ([`../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md`](../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md)).
