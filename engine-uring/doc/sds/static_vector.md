@@ -10,8 +10,10 @@
 Inline fixed-**capacity**, variable-**size** vector: `N` slots live inside the
 object (no heap), and `size()` grows `0..N` as `emplace_back` placement-news a
 `T` into the next free slot. It exists to hold **non-default-constructible AND
-non-movable, address-pinned** types — e.g. `app::worker_ctl` — which
-`std::array`, `std::vector`, and `sds::malloc_vector` cannot.
+non-movable, address-pinned** types, which `std::array`, `std::vector` and
+`sds::malloc_vector` cannot. Its one consumer outside tests is the
+supervisor's worker table, `sds::static_vector<worker_ctl, roster::k_worker_count>`
+in `server-uring/src/main.cpp`.
 
 ## API
 
@@ -37,9 +39,11 @@ public:
 
     T&       operator[](usize i) noexcept;       // traps on i >= size()
     const T& operator[](usize i) const noexcept;
-    T&       front() noexcept;  T& back() noexcept;    // trap on empty
-    T*       data()  noexcept;  const T* data() const noexcept;
-    T*       begin() noexcept;  T* end() noexcept;      // live prefix [0, size())
+    T&       front() noexcept;  const T& front() const noexcept;   // trap on empty
+    T&       back()  noexcept;  const T& back()  const noexcept;   // trap on empty
+    T*       data()  noexcept;  const T* data()  const noexcept;
+    T*       begin() noexcept;  const T* begin() const noexcept;   // live prefix [0, size())
+    T*       end()   noexcept;  const T* end()   const noexcept;
 };
 
 }  // namespace sds
@@ -47,13 +51,13 @@ public:
 
 ## Invariants
 
-- Storage is `N` inline slots (a `union { T _slot[N]; }`) — **no heap**.
+- Storage is `N` inline slots (a `union { T _slot[N]; }`), **no heap**.
 - **Non-copyable and non-movable**: elements may be address-pinned, so the
   container cannot relocate them.
 - Element lifetimes are managed by hand: `emplace_back` constructs; `pop_back` /
   `clear` / the destructor destroy, in reverse construction order.
 - **Not thread-safe.** Single-owner by contract.
-- Capacity is a hard contract, not a negotiation — see errors.
+- Capacity is a hard contract, not a negotiation; see the table below.
 
 ## Errors & edge cases
 
@@ -62,9 +66,10 @@ public:
 | `emplace_back` when `size() == N` | `LNX_CHECK` trap |
 | `pop_back` / `front` / `back` when empty | `LNX_CHECK` trap |
 | `operator[]` with `i >= size()` | `LNX_CHECK` trap |
+| `T`'s constructor throws inside `emplace_back` | `std::terminate`, since `emplace_back` is `noexcept`; `size()` is not incremented |
 
-All are always-on traps (debug and release): overflow / out-of-range is a bug,
-not a recoverable condition.
+The traps are always on, in debug and release: overflow and out-of-range
+access are bugs, not recoverable conditions.
 
 ## Notes
 
@@ -75,19 +80,24 @@ not a recoverable condition.
 
 ## Test plan
 
-`tests/sds/static_vector_test.cpp`: construct empty; emplace grows size;
-`full()` boundary + overflow trap; `pop_back`/`clear` destroy in reverse;
-indexed access + OOB trap; iteration over the live prefix; carries a
-non-movable element type.
+`tests/sds/static_vector_test.cpp` uses a non-default-constructible,
+non-movable `tracked` element that counts live instances:
 
-## Done when
+- "static_vector: starts empty": `empty`, `full`, `size`, `capacity`.
+- "static_vector: emplace_back grows size and returns the element": also
+  `operator[]`, `front`, `back`.
+- "static_vector: fills to capacity then reports full".
+- "static_vector: pop_back destroys only the last element".
+- "static_vector: clear destroys every live element".
+- "static_vector: destructor destroys the live prefix exactly once".
+- "static_vector: carries non-movable elements without relocating them":
+  address of element 0 is unchanged after further emplaces.
+- "static_vector: iterates the live prefix in insertion order".
 
-- [x] Builds on `default` and `floor` presets
-- [x] Tests pass under ASan+UBSan
-- [x] This spec matches the built API
+Not tested: every trap (overflow, `pop_back` / `front` / `back` on empty,
+`operator[]` out of range), since the suite has no death-test harness; the
+reverse order of destruction (the tests count destructions, they do not
+order them); the `const` overloads.
 
-## Rationale
-
-- Built to hold `app::worker_ctl` (non-movable, address-pinned) in the
-  supervisor's LANDLORD worker table — see `../design-notes/2026-05-25-handle-engine-split.md`.
-- Pairs with the non-movable [[ring_buffer]] storage rule.
+Design context: the supervisor storage decision that introduced this unit
+is [`2026-06-06-supervisor-init-and-acceptor-lobby.md`](../../../design-notes/2026-06-06-supervisor-init-and-acceptor-lobby.md).

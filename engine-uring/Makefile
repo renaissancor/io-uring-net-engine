@@ -2,7 +2,7 @@
 #
 # Convenience wrapper around the CMake presets defined in
 # CMakePresets.json. The pure CMake commands work too — see
-# docs/05-cmake.md — this file exists so the common dev cycles fit on
+# doc/05-cmake.md — this file exists so the common dev cycles fit on
 # one line. Override the active preset with PRESET=<name>:
 #
 #   make hello                  # uses default

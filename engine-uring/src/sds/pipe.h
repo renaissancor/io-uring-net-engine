@@ -25,7 +25,7 @@
 // that loop as a template over the byte API, not against a concrete type.
 //
 // Framing is NOT this layer's job, exactly as it is not TCP's. A pipe moves
-// bytes; app/mesh.h puts [header|body] frames on top. Use enqueue2() to publish
+// bytes; server-uring/src/mesh.h puts [header|body] frames on top. Use enqueue2() to publish
 // a header and body as one atomic frame with no staging buffer.
 //
 // Contract: AT MOST one thread writes, AT MOST one thread reads. Violating it

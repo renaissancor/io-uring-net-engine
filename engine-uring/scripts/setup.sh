@@ -3,7 +3,7 @@
 #
 # This is the convenience runner; the .devcontainer/Dockerfile is the
 # binding artifact. Both must produce an identical version-snapshot.txt.
-# See docs/07-ci-and-reproducibility.md for the design rationale.
+# See doc/07-ci-and-reproducibility.md for the design rationale.
 #
 # Usage: sudo ./scripts/setup.sh
 

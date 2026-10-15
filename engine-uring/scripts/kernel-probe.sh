@@ -12,7 +12,7 @@
 #
 # This is the bash-only first-pass probe. The full three-layer probe
 # (io_uring_params.features + io_uring_get_probe + per-flag trial-submit)
-# lands when reactor code arrives — see docs/02-build-and-toolchain.md
+# lands when reactor code arrives — see doc/02-build-and-toolchain.md
 # § "Three-layer feature detection".
 
 set -euo pipefail

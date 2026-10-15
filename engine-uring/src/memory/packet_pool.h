@@ -6,14 +6,17 @@
 // (no atomics — TLS isolation eliminates contention) and must be
 // pre-warmed at thread start; lazy fill on the hot path is a bug.
 //
-// Exhaustion is fatal (LNX_CHECK abort) by design — it means the
+// Exhaustion is fatal (LNX_CHECK trap) by design — it means the
 // pre-warm constant was sized wrong for the actual workload, not a soft
-// condition the server should hide. See
-// .omc/wiki/memory-pool-tls-singleton-mmap-design-decision.md.
+// condition the server should hide. Review history:
+// design-notes/2026-05-21-packet-pool-review.md.
 //
 // Alloc-thread == free-thread invariant: a block acquired on thread A
-// MUST be released on thread A. Cross-thread free silently corrupts the
-// free list.
+// MUST be released on thread A. release() traps on a null pointer, a
+// pointer outside this thread's bucket range (so a cross-thread or
+// wrong-size-class release traps), and on in_use == 0. It does NOT catch
+// a double release while in_use > 0, or an in-range pointer that is not
+// on a block boundary; both corrupt the free list silently.
 
 #include "types.h"
 

@@ -46,4 +46,5 @@ with `i16` / `u16` in aligned declarations.
 
 ## Test plan
 
-No dedicated test. Every test in `tests/` compiles against these aliases.
+No dedicated test file. `tests/smoke_test.cpp` "project scalar type aliases"
+checks the size of every alias. Every other test compiles against them.

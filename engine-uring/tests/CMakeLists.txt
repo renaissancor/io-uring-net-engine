@@ -1,8 +1,9 @@
 # tests/CMakeLists.txt
 #
 # Catch2 v3 main lives in Catch2::Catch2WithMain (provided by both
-# find_package and FetchContent paths). Per-category test subdirectories
-# will be added under tests/<category>/ as subsystems land.
+# find_package and FetchContent paths). Every test file, one per
+# tests/<category>/<unit>_test.cpp, compiles into the single
+# iouring_net-test binary below; add new files to its source list.
 
 include(Catch)
 

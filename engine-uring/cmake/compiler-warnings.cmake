@@ -1,11 +1,11 @@
 # cmake/compiler-warnings.cmake
 #
 # Project-wide warning policy. Applied PRIVATE to project targets so
-# consumers of an installed iouring_net don't inherit our -Werror.
+# consumers of an installed iouring_net don't inherit our warning flags.
 #
-# Ratcheted in: -Werror, -Wconversion, -Wsign-conversion are off at v0
-# and turned on as the codebase matures. The full list lives in
-# doc/05-cmake.md § "Warning set".
+# Ratchet candidates: -Werror, -Wconversion, -Wsign-conversion are off
+# today (no target sets them) and are meant to be turned on as the code
+# matures. The full list lives in doc/05-cmake.md § "Warning set".
 
 function(iouring_net_apply_warnings target)
   if(MSVC)

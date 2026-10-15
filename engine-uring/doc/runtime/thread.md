@@ -8,34 +8,37 @@
 ## Purpose
 
 A small RAII owner for a native pthread, plus current-thread helpers. The
-Linux counterpart to `std::thread`/`std::jthread`, deliberately lower-level: it
-makes `pthread_create/join/detach` and `gettid()` behavior explicit for a
-systems library. C-style entry point only (`void*(*)(void*)`), which is what the
-supervisor/worker/acceptor trampolines use.
+Linux counterpart to `std::thread` / `std::jthread`, deliberately lower
+level: it makes `pthread_create` / `join` / `detach` and `gettid()`
+explicit. The entry point is C-style only (`void* (*)(void*)`), which is
+what the server-uring role trampolines pass.
 
 ## API
 
 ```cpp
 namespace lnx {
 
-class thread {                              // non-copyable; MOVABLE
+class thread {                                      // non-copyable; movable
 public:
-    thread() noexcept;                      // not joinable
-    thread(void* (*fn)(void*), void* arg) noexcept;   // pthread_create; traps on failure
-    ~thread() noexcept;                     // traps if still joinable (must join/detach first)
-    thread(thread&&) noexcept;              thread& operator=(thread&&) noexcept;
+    thread() noexcept;                              // not joinable; native handle left uninitialised
+    thread(void* (*fn)(void*), void* arg) noexcept; // pthread_create, default attributes; traps on failure
+    ~thread() noexcept;                             // traps if still joinable
+    thread(const thread&)            = delete;
+    thread& operator=(const thread&) = delete;
+    thread(thread&& other) noexcept;                // source becomes non-joinable
+    thread& operator=(thread&& other) noexcept;     // traps if *this is joinable
 
-    void      join()   noexcept;            // traps if not joinable / on pthread error
-    void      detach() noexcept;            // traps if not joinable / on pthread error
+    void      join()   noexcept;                    // traps if not joinable or on pthread error; fn's return value is discarded
+    void      detach() noexcept;                    // traps if not joinable or on pthread error
     bool      joinable() const noexcept;
     pthread_t native_handle() const noexcept;
 };
 
 namespace this_thread {
-    void      yield() noexcept;             // sched_yield
-    void      sleep_for_ns(int64_t ns) noexcept;   // clock_nanosleep(CLOCK_MONOTONIC); tolerates EINTR
-    pthread_t id() noexcept;                // pthread_self
-    int       kernel_tid() noexcept;        // syscall(SYS_gettid)
+    void      yield() noexcept;                     // sched_yield
+    void      sleep_for_ns(int64_t ns) noexcept;    // clock_nanosleep(CLOCK_MONOTONIC); EINTR returns early
+    pthread_t id() noexcept;                        // pthread_self
+    int       kernel_tid() noexcept;                // syscall(SYS_gettid)
 }
 
 }  // namespace lnx
@@ -43,63 +46,53 @@ namespace this_thread {
 
 ## Invariants
 
-- **Non-copyable, movable.** Move transfers ownership; the moved-from `thread`
-  becomes non-joinable. Move-assigning over a still-joinable target traps.
-- **Destroying a joinable thread traps** (`LNX_CHECK(!_joinable)`) — you must
-  `join()` or `detach()` first. This diverges from `std::thread`
-  (`std::terminate`) on purpose: the trap halts at the misuse site with the
-  stack intact, and keeps the primitive layer free of `std::terminate`.
-- No name, no cached kernel TID in v1 (the current thread's TID is available via
-  `this_thread::kernel_tid()`). Thread naming belongs to the role trampolines
-  (`pthread_setname_np`), not this wrapper.
+- **Non-copyable, movable.** A move transfers ownership; the moved-from
+  `thread` is non-joinable. Move-assigning onto a joinable target traps.
+- **Destroying a joinable thread traps** (`LNX_CHECK(!_joinable)`): call
+  `join()` or `detach()` first. `std::thread` calls `std::terminate` here;
+  the trap halts at the misuse site with the stack intact and keeps the
+  primitive layer free of `std::terminate`.
+- No name and no cached kernel TID. The current thread's TID comes from
+  `this_thread::kernel_tid()`. Naming, if wanted, belongs to the caller.
+- Every check is `LNX_CHECK`, always on. Thread operations are cold-path,
+  so the branch costs nothing.
 
 ## Errors & edge cases
 
-| Condition | Behavior |
+| Case | Behaviour |
 |---|---|
-| `pthread_create` fails (OOM / thread limit) | `LNX_CHECK` trap (unrecoverable) |
-| `join`/`detach` on a non-joinable thread | `LNX_CHECK` trap |
-| any `pthread_*` non-zero rc | `LNX_CHECK` trap |
-| `sleep_for_ns` interrupted | `EINTR` tolerated (returns; not retried) |
-
-`LNX_CHECK` (always-on) is used throughout — thread ops are cold-path, so the
-branch is free, and it closes the "release build silently leaks a thread handle"
-hole. (There is no `LNX_DCHECK` in the project — see [[check]].)
+| `pthread_create` fails (out of memory, thread limit) | `LNX_CHECK` trap |
+| `join` / `detach` on a non-joinable thread | `LNX_CHECK` trap |
+| `join` from the thread itself (`EDEADLK`) or any other `pthread_*` error | `LNX_CHECK` trap |
+| `native_handle()` on a default-constructed `thread` | Returns an uninitialised `pthread_t`; the value is meaningless |
+| `native_handle()` on a moved-from `thread` | Returns the old handle; it no longer owns the thread |
+| `sleep_for_ns` interrupted by a signal | `EINTR` accepted; returns early, not retried |
+| `sleep_for_ns(0)` | Returns immediately |
+| `sleep_for_ns` with a negative argument | The `timespec` is invalid, `clock_nanosleep` returns `EINVAL`, and `LNX_CHECK` traps |
 
 ## Notes
 
-- POSIX cancellation is not used; cooperative stop flags live in the owning
-  subsystem (see below).
-- Callable/lambda construction, `pthread_attr_t` (affinity, stack size,
-  scheduling), and a cached per-wrapper TID are deferred until a real use case
-  needs them.
-
-## Cooperative stop + blocking waits
-
-A supervisor stop is a **cooperative** atomic flag
-(`thread_ctl::request_stop()` CAS-es `running → draining`); the engine loop
-must reach the flag check to observe it. Today's loops spin on
-`this_thread::yield()` + non-blocking `io_uring_peek_cqe`, so the flag is seen
-every tick. **Once a loop blocks** in `io_uring_wait_cqe`/`submit_and_wait`, an
-atomic flag alone cannot wake a thread parked in the kernel — pair
-`request_stop()` with a wake: eventfd, a bounded-timeout wait, an io_uring
-timeout SQE, or a message-ring wake. A bounded timeout is acceptable for the
-first blocking pass if the latency/CPU tradeoff is documented; eventfd wake is
-the cleaner end state. Referenced by `doc/10-realtime-server-architecture.md` §9.
+- POSIX cancellation is not used. Cooperative stop is a lifecycle flag in
+  server-uring, documented in [`../../../server-uring/doc/thread_ctl.md`](../../../server-uring/doc/thread_ctl.md);
+  the wake needed once a loop blocks in the kernel is server-uring/doc/10 § 9.
+- Construction from a callable or lambda, `pthread_attr_t` (affinity, stack
+  size, scheduling) and a cached TID are not built.
 
 ## Test plan
 
-`tests/runtime/thread_test.cpp`: default-constructed is not joinable; runs `fn`
-and is joinable; detach; move ctor/assign transfer ownership; `native_handle`
-(via `pthread_equal`); `this_thread::id`/`kernel_tid`/`yield`/`sleep_for_ns`.
+`tests/runtime/thread_test.cpp`:
 
-## Done when
+- "thread: default constructed is not joinable".
+- "thread: created thread runs the function and is joinable".
+- "thread: detached thread runs and the wrapper is no longer joinable".
+- "thread: move ctor transfers ownership".
+- "thread: move assign transfers ownership".
+- "thread: native_handle returns pthread_t": compared with `pthread_self()`
+  inside the thread through `pthread_equal`.
+- "this_thread::id and kernel_tid return current thread identities".
+- "this_thread::yield is callable and returns".
+- "this_thread::sleep_for_ns sleeps for approximately the requested
+  duration": 10 ms requested, at least 8 ms observed.
 
-- [x] Builds on `default` and `floor` presets
-- [x] Tests pass under ASan+UBSan (join/detach state machine clean under TSan)
-- [x] This spec matches the built API
-
-## Rationale
-
-- `../design-notes/2026-05-25-handle-engine-split.md` — how the handle/engine split drives threads.
-- Trap-not-terminate rationale shared with [[check]] and [[mutex]].
+Not tested: every trap path (destroying a joinable thread, double join,
+move-assign onto a joinable target, negative sleep).

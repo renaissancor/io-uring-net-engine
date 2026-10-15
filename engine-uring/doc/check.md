@@ -8,9 +8,9 @@
 ## Purpose
 
 The project-wide fatal-assertion macro. No `<cassert>`, no `std::abort`, no
-exceptions. On a failed condition it executes a software-breakpoint trap —
+exceptions. On a failed condition it executes a software-breakpoint trap:
 gdb-resumable in development, fatal in production (the kernel writes a core dump
-if allowed) — matching Folly/abseil/Chromium `CHECK` semantics.
+if allowed). This matches Folly/abseil/Chromium `CHECK` semantics.
 
 ## API
 
@@ -25,11 +25,11 @@ if allowed) — matching Folly/abseil/Chromium `CHECK` semantics.
 #define LNX_CHECK(cond)
 ```
 
-There is **only** `LNX_CHECK` — always-on. **No `LNX_DCHECK`** (debug-only
-variant) exists in the codebase; hot-path code that "wants a DCHECK" currently
-just uses `LNX_CHECK` (see [[mutex]], whose lock/unlock paths trap
-unconditionally). If a debug-only tier is ever wanted, it must be added here
-first.
+There is **only** `LNX_CHECK`, always on. **No `LNX_DCHECK`** (debug-only
+variant) exists in the codebase. Hot-path code that wants a debug-only check
+uses `LNX_CHECK` instead; [`sync/mutex.md`](sync/mutex.md) is an example,
+since its lock and unlock calls check the pthread return code unconditionally.
+A debug-only tier, if ever wanted, would be added here first.
 
 ## Invariants
 
@@ -38,7 +38,7 @@ first.
   analysis, silencing `-Wnull-dereference` / `-Wuninitialized` on code that
   relies on the check for a non-null / initialized guarantee.
 - Resuming past the trap in gdb is defined as "developer has explicitly broken
-  the invariant" — UB follow-on is consistent with the fatal-in-production half
+  the invariant". UB follow-on is consistent with the fatal-in-production half
   of the contract.
 
 ## Errors & edge cases
@@ -52,20 +52,14 @@ first.
 - Trap instruction selection: clang → `__builtin_debugtrap()`; GCC x86 → `int3`;
   GCC aarch64 → `brk #0xf000`; anything else → `__builtin_trap()` (SIGILL, not
   resumable but always fatal).
+- The no-`<cassert>`, no-`std::abort`, no-exceptions policy this macro serves
+  is stated in [`04-coding-style.md`](04-coding-style.md) § "`std::` namespace
+  policy".
 
 ## Test plan
 
-Exercised indirectly across the suite (every `LNX_CHECK` guard). A death-test of
-the trap itself is impractical under Catch2 without a subprocess harness; the
-postcondition-propagation behavior is covered by the fact that warning-clean
-builds pass on both presets.
-
-## Done when
-
-- [x] Builds on `default` and `floor` presets (warning-clean)
-- [x] This spec matches the built macros (no `LNX_DCHECK`)
-
-## Rationale
-
-- `../design-notes/` — no-`std::` primitive ethos (no `<cassert>`/`abort`/exceptions).
-- Trap-not-terminate rationale mirrored in [[thread]] (join/detach traps).
+No dedicated test. A death test of the trap needs a subprocess harness,
+which the suite does not have. Every `LNX_CHECK` guard in the other units
+compiles through this header, and the warning-clean build on the `default`
+and `floor` presets is the only evidence that the unreachable hint does
+its job.

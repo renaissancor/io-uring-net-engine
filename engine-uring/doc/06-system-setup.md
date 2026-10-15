@@ -3,7 +3,10 @@
 How a contributor gets a working dev box from a fresh distro install.
 For CI / reproducibility envelope artifacts (Dockerfile, devcontainer,
 `setup.sh`, `version-snapshot.txt`), see `07-ci-and-reproducibility.md`.
-For CMake-side concerns, see `05-cmake.md`.
+For CMake-side concerns, see [`05-cmake.md`](05-cmake.md). Toolchain,
+dependency and kernel floors are owned by
+[`02-build-and-toolchain.md`](02-build-and-toolchain.md); this page
+links there rather than restating them.
 
 ---
 
@@ -28,10 +31,11 @@ version + `io_uring_disabled` sysctl + `RLIMIT_MEMLOCK` / `NOFILE` +
 liburing floor enforcement + real `io_uring_queue_init` probe with
 decoded errno). Policy/runtime blocks in constrained hosts are reported
 as `DEGRADED` by default (exit 0); use `scripts/kernel-probe.sh --strict`
-to treat them as fatal (exit 1). The full three-layer C-level probe (FEAT bits +
-`io_uring_get_probe` opcode bitmap + per-flag trial-submit) lands when
-reactor code arrives — see `02-build-and-toolchain.md`
-§ "Three-layer feature detection" for the eventual target shape.
+to treat them as fatal (exit 1). CI does not run it. A three-layer
+C-level probe (FEAT bits + `io_uring_get_probe` opcode bitmap + per-flag
+trial-submit) is planned, not built; see
+[`02-build-and-toolchain.md`](02-build-and-toolchain.md) § "Three-layer
+feature detection".
 
 ---
 
@@ -63,14 +67,14 @@ Verified set after install:
 | `cmake`          | 3.28.3  | meets the 3.25+ floor                                                   |
 | `ninja`          | 1.11.1  |                                                                         |
 | `liburing` / `-dev` | 2.5  | meets the 2.5 floor                                                     |
-| `catch2`         | 3.4.0   | `find_package(Catch2 3 REQUIRED)`                                       |
+| `catch2`         | 3.4.0   | meets the 3.4.0 floor; found by `find_package(Catch2 3.4.0 CONFIG QUIET)` (`cmake/deps.cmake:74`) |
 | `libfmt-dev`     | 9.1.0   | `find_package(fmt 10 CONFIG)` — **below floor** (lacks `fmt::println`, added in fmt 10). FetchContent fallback always triggers on noble (see `05-cmake.md`). The apt install is optional; only useful for the `-lfmt` smoke test in this doc. |
 | `valgrind`       | 3.22.0  | helgrind / drd for concurrency triage                                   |
 | `cppcheck`       | 2.13.0  | secondary static analysis                                               |
 | `gdb`            | 15.1    |                                                                         |
 
-`tl::expected` is **not** in apt; vendored via `FetchContent` from the
-project root `CMakeLists.txt` — see `05-cmake.md`.
+`tl::expected` is **not** in apt; it is always fetched by `FetchContent`
+in `cmake/deps.cmake:91-97` — see [`05-cmake.md`](05-cmake.md).
 
 Noble's default `g++` (no version suffix) resolves to **g++-13**, which
 also passes the C++20 floor. To use g++-14 explicitly: invoke `g++-14`,
@@ -88,11 +92,12 @@ project therefore splits its dependencies in two:
 - **System packages** — compiler, build tools, debug tools. Always
   installed via the distro package manager.
 - **Project dependencies with version floors** — `liburing` ≥ 2.5,
-  `{fmt}` ≥ 10, `Catch2` ≥ 3.4, `tl::expected`. Sourced via
-  `FetchContent` from the root `CMakeLists.txt`. Optionally satisfied
-  by system packages when the distro version meets the floor;
-  `find_package(... CONFIG)` is tried first, `FetchContent` is the
-  fallback. See `05-cmake.md` for the resolution logic.
+  `{fmt}` ≥ 10, `Catch2` ≥ 3.4, `tl::expected`. Resolved in
+  `cmake/deps.cmake` (included from `CMakeLists.txt:20`). A system
+  package is used when it meets the floor (`pkg-config` for liburing,
+  `find_package(... CONFIG)` for fmt and Catch2); otherwise the pinned
+  tag is fetched and built. `tl::expected` is always fetched. See
+  [`05-cmake.md`](05-cmake.md) for the resolution logic.
 
 This means **the install command changes by distro, but the build
 recipe doesn't** — `cmake --preset default && cmake --build --preset
@@ -103,13 +108,14 @@ default` works identically on all supported distros.
 | Distro       | One-shot system install                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------------------------------|
 | Ubuntu 24.04 | `apt install -y g++-14 clang-18 clang-tidy-18 clang-format-18 lld-18 cmake ninja-build pkg-config valgrind cppcheck gdb` |
-| Ubuntu 22.04 | `apt install -y g++-12 clang-15 cmake ninja-build pkg-config valgrind cppcheck gdb` (cmake from Kitware repo — see `07-ci-and-reproducibility.md` § setup.sh) |
+| Ubuntu 22.04 | `apt install -y g++-12 clang-15 cmake ninja-build pkg-config valgrind cppcheck gdb` (cmake from the Kitware repo — see `scripts/setup.sh:42-58`) |
 | Debian 12    | `apt install -y g++ clang cmake ninja-build pkg-config valgrind cppcheck gdb`                                        |
 | Fedora 38+   | `dnf install -y gcc-c++ clang clang-tools-extra cmake ninja-build pkg-config valgrind cppcheck gdb`                  |
 | RHEL/Alma 9  | `dnf install -y gcc-toolset-12 ninja-build pkg-config python3-pip` + `pip3 install 'cmake>=3.25'` (enable SCL with `scl enable gcc-toolset-12 -- bash`) |
 
 For an automated runner that handles all of the above, see
-`scripts/setup.sh` in `07-ci-and-reproducibility.md`.
+[`scripts/setup.sh`](../scripts/setup.sh). CI runs it on Ubuntu 22.04 and
+24.04; the other distro branches are untested.
 
 ### What the distro gives you for liburing / fmt / Catch2 / cmake
 
@@ -137,15 +143,16 @@ manual action is needed beyond running the system install command.
 ## Kernel and io_uring sanity check
 
 ```bash
-uname -r                                # expect 5.19+; WSL2 default is 6.6
+uname -r                                # compare with the floors in 02; WSL2 default is 6.6
 cat /proc/sys/kernel/io_uring_disabled  # must be 0
 ```
 
-`scripts/kernel-probe.sh` runs the current runtime gate, including a
-real `io_uring_queue_init` probe with deterministic errno reporting.
-The full three-layer C-level probe lands with reactor code; see
-`02-build-and-toolchain.md` § "Three-layer feature detection" for the
-target output shape.
+The kernel floors (5.19 for the engine primitives, 6.0 for the planned
+`server-uring` data path) are in
+[`02-build-and-toolchain.md`](02-build-and-toolchain.md) § "Kernel
+requirements". `scripts/kernel-probe.sh` checks the 5.19 floor and runs
+a real `io_uring_queue_init` probe with decoded errno. The three-layer
+probe is planned, not built.
 
 ---
 
@@ -156,8 +163,9 @@ target output shape.
   libstdc++ from system gcc. Not required for the matrix above.
 - **clang-19+** — not in noble. Available via the LLVM apt repo
   (`https://apt.llvm.org/`). Useful but not required.
-- **`nanobench`** — not in apt. Vendored via `FetchContent` once
-  `benchmarks/` exists. Not blocking v1.
+- **Benchmarks.** There is no `benchmarks/` directory and no
+  `nanobench` dependency. The project's measurements come from
+  [`../../client-bench/`](../../client-bench/) against the servers.
 
 ### TSan on Ubuntu 24.04 (`tsan` preset)
 

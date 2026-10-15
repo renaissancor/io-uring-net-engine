@@ -49,11 +49,18 @@ us choose weaker ordering when it is still correct.
 | `_InterlockedCompareExchangePointer`           | `lnx::atomic_ptr::compare_exchange`                |
 | `volatile LONG` (Win32 acquire-release)        | plain storage inside `lnx::atomic32`; synchronization comes from `__atomic_*` memory order |
 
-**Memory-order policy for this project:**
-- Reference counts: relaxed increment; acq-rel decrement; acquire fence after decrement hits zero.
-- Treiber-stack push: release compare-exchange with relaxed failure ordering.
-- Treiber-stack pop: acquire compare-exchange.
-- Spin loops: explicit `lnx::memory_barrier()` is forbidden without justification in a code comment.
+**What `src/sync/atomic.h` offers today:**
+- Loads and stores come in three orders: `load` / `store` (seq_cst),
+  `load_relaxed` / `store_relaxed`, and `load_acquire` / `store_release`.
+- Every read-modify-write (`fetch_add`, `fetch_sub`, `fetch_and`, `fetch_or`,
+  `fetch_xor`, `increment`, `decrement`, `exchange`, `compare_exchange`) is
+  seq_cst only. There is no relaxed or acq-rel RMW, so a reference count with
+  a relaxed increment and an acq-rel decrement cannot be written with
+  `lnx::atomic*` today. Nothing in the repo needs one yet.
+- `lnx::memory_barrier()` is a seq_cst fence. Do not add one to a spin loop
+  without a code comment that says why.
+- The Treiber-stack orderings in the May 2026 spec apply to a stack that was
+  never built (see "Lock-free stack" below).
 
 **Origins:**
 - `IOCP_Rookiss/Engine/Atomic.h:29-34, 73-78, 117-120`
@@ -132,11 +139,14 @@ separate to mirror `Win::SharedMutex`; they both forward to
 
 ---
 
-## Lock-free stack (highest-priority replacement)
+## Lock-free stack (planned, not built)
+
+This table is the mapping the May 2026 plan intended. No lock-free stack
+exists in `src/`.
 
 | Win32                              | Linux / C++                          |
 |------------------------------------|--------------------------------------|
-| `SLIST_HEADER`                     | custom Treiber stack header (`std::atomic<TaggedPtr>`) |
+| `SLIST_HEADER`                     | custom Treiber stack header (tagged pointer over `__atomic_*` builtins; `std::atomic` is banned by `04-coding-style.md`) |
 | `SLIST_ENTRY`                      | `struct Node { Node* next; }`        |
 | `InitializeSListHead`              | constructor / aggregate init         |
 | `InterlockedPushEntrySList`        | `Stack::push` (CAS loop)             |
@@ -185,7 +195,7 @@ A paper design for a Treiber stack exists in `../../design-notes/unbuilt-specs-2
 | `CreateIoCompletionPort` (associate fd)        | per-op when submitting an SQE; or `io_uring_register_files` for fixed-fd mode    |
 | `GetQueuedCompletionStatus(.., INFINITE)`      | `io_uring_wait_cqe(&ring, &cqe)`                                                 |
 | `GetQueuedCompletionStatus(.., 0)` (poll)      | `io_uring_peek_cqe(&ring, &cqe)`                                                 |
-| `PostQueuedCompletionStatus` (cross-thread wake) | `io_uring_prep_msg_ring` (kernel 5.18+) — preferred. Fallback: `eventfd` registered with `io_uring_register_eventfd`. |
+| `PostQueuedCompletionStatus` (cross-thread wake) | Decided for `server-uring`: bounded `io_uring_wait_cqe_timeout` plus an `eventfd` (stage B § 3). `io_uring_prep_msg_ring` (5.18+) is not used. |
 | `WSARecv` (overlapped)                         | `io_uring_prep_recv(sqe, fd, buf, len, flags)`                                   |
 | `WSARecvMulti` (multishot recv)                | `io_uring_prep_recv_multishot` (kernel 6.0+) with provided buffers (`IOSQE_BUFFER_SELECT`) |
 | `WSASend` (overlapped)                         | `io_uring_prep_send(sqe, fd, buf, len, flags)`                                   |
@@ -195,10 +205,17 @@ A paper design for a Treiber stack exists in `../../design-notes/unbuilt-specs-2
 | `WSAIoctl(SIO_GET_EXTENSION_FUNCTION_POINTER)` | not needed                                                                       |
 | Per-op overlapped buffer pinning               | `io_uring_register_buffers` + `io_uring_prep_recv_fixed` etc.                    |
 
-**Userdata convention:** every SQE submitted in this project encodes a tagged
-pointer in `sqe->user_data` whose low bits identify the op type and high
-bits point to the owning session.
-The reactor is not built; the runtime loop that will own it is described in `../../server-uring/doc/10-realtime-server-architecture.md` § 8.
+**Userdata convention:** the only SQEs in the repo today are in
+`tests/net/echo_smoke_test.cpp`. They carry a pointer-free 64-bit
+`user_data`, commented there as `[ op:16 | idx:16 | reserved:32 ]`
+(`echo_smoke_test.cpp:38`): an op code and a connection-slot index, no
+pointer. `pack_ud` (`:41-43`) places `op` in bits 16-31 and `idx` in bits
+0-15. There is no tagged-pointer encoding.
+The engine has no reactor. The worker loop that will own the io_uring data
+path is described in
+[`../../server-uring/doc/10-realtime-server-architecture.md`](../../server-uring/doc/10-realtime-server-architecture.md) § 8,
+and its plan is
+[`../../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md`](../../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md).
 
 **Origins:**
 - `IOCP_Rookiss/Engine/pch.h:12-14` (winsock includes — declared but unused)
@@ -215,10 +232,11 @@ The reactor is not built; the runtime loop that will own it is described in `../
 | `HANDLE`                            | `pthread_t` inside `lnx::thread`                             |
 | `WaitForSingleObject(h, INFINITE)`  | `pthread_join` via `lnx::thread::join`                       |
 | `CloseHandle` (thread)              | `pthread_detach` via `lnx::thread::detach`                   |
-| `GetCurrentThreadId`                | `gettid()` / `syscall(SYS_gettid)` for Linux kernel TID      |
+| `GetCurrentThreadId`                | `lnx::this_thread::kernel_tid()` (`syscall(SYS_gettid)`); `lnx::this_thread::id()` returns `pthread_self()` |
 | `TlsAlloc` / `TlsGetValue` / `TlsSetValue` | `thread_local`                                       |
-| `volatile thread_local`             | `thread_local std::atomic<>` if cross-thread visible         |
-| Sleep / SleepEx                     | `clock_nanosleep` or `nanosleep`                             |
+| `volatile thread_local`             | `thread_local`; if another thread must see it, an `lnx::atomic32` / `atomic64` / `atomic_ptr` |
+| Sleep / SleepEx                     | `lnx::this_thread::sleep_for_ns(ns)` (`clock_nanosleep(CLOCK_MONOTONIC)`) |
+| `SwitchToThread`                    | `lnx::this_thread::yield()` (`sched_yield`)                  |
 
 `pthread_create` is the Linux runtime-aware thread API, closer in spirit
 to `_beginthreadex` than to raw Win32 `CreateThread`. Avoid raw `clone`
@@ -227,7 +245,7 @@ unless building a thread runtime deliberately.
 **Origins:**
 - `WindowsLibrary/Library/Include/WinThread.h:8-79`
 - `IOCP_Rookiss/Engine/ThreadManager.cpp:8-14` (TLS stubs only)
-- `doc/runtime/thread.md`
+- [`runtime/thread.md`](runtime/thread.md)
 
 ---
 
@@ -235,10 +253,10 @@ unless building a thread runtime deliberately.
 
 | Win32                              | Linux / C++                          |
 |------------------------------------|--------------------------------------|
-| `QueryPerformanceCounter`          | `clock_gettime(CLOCK_MONOTONIC, &ts)` or `std::chrono::steady_clock::now()` |
+| `QueryPerformanceCounter`          | `clock_gettime(CLOCK_MONOTONIC, &ts)` (as in `src/diagnostic/profiler_scope.cpp:48`); `std::chrono` is not used |
 | `QueryPerformanceFrequency`        | not needed (`clock_gettime` returns ns directly) |
 | `timeBeginPeriod(1)`               | not needed (Linux scheduler does not require this) |
-| `Sleep(ms)`                        | `std::this_thread::sleep_for(std::chrono::milliseconds(ms))` |
+| `Sleep(ms)`                        | `lnx::this_thread::sleep_for_ns(ms * 1'000'000)`; `std::this_thread` is banned |
 
 **Origins:**
 - `SelectServer/FighterOOP/main.cpp:38-39, 57, 86`
@@ -252,10 +270,12 @@ Win32 has multiple error mechanisms (`GetLastError`, `WSAGetLastError`,
 `HRESULT`, `errno` for CRT). Linux has one: `errno` (and for `io_uring`, the
 negated value of `cqe->res`).
 
-This project uses `std::error_code` as the public error surface. I/O
-failures return `expected<T, std::error_code>` (project alias over
-`tl::expected` — see `doc/error/expected.md`); bugs trap through `LNX_CHECK`
-(`doc/check.md`). Nothing throws.
+Bugs trap through `LNX_CHECK` ([`check.md`](check.md)). The project alias
+`expected<T, E>` over `tl::expected` exists
+([`error/expected.md`](error/expected.md)), and the documented plan is for I/O
+failures to return `expected<T, std::error_code>`. Nothing in `src/` returns an
+`expected` yet, so there is no public error surface today. Project code does
+not throw.
 
 ---
 
@@ -267,18 +287,23 @@ require alternative APIs (`kqueue`, `dispatch_source_t`, `pthread_setname_np`
 with different signatures, etc.) — out of scope for this project, which
 is Linux-only:
 
-- `eventfd` — for cross-thread wakeup before kernel 5.18.
+- `eventfd` — cross-thread wakeup for a worker blocked in a bounded
+  `io_uring_wait_cqe_timeout` (planned, stage B § 3).
 - `signalfd` — for handling termination signals inside the reactor.
 - `timerfd` — if we ever need a timer wheel inside the reactor.
 - `epoll_create1(EPOLL_CLOEXEC)` — only used as a fallback or for hybrid
   designs; primary path is `io_uring`.
-- `prctl(PR_SET_NAME, ..)` — naming worker threads for `ps` / `top` / `perf`.
+- `pthread_setname_np` — names threads for `ps` / `top` / `perf`, 15 bytes
+  plus NUL. Used in `server-uring` (`src/main.cpp:60`, `src/worker_ctl.cpp:53`,
+  `src/acceptor_ctl.cpp:44`); `prctl(PR_SET_NAME)` is not used.
 - io_uring runtime feature detection — three-layer probe at startup:
   `io_uring_params.features` for `IORING_FEAT_*` infrastructure bits,
   `io_uring_get_probe()` for opcode availability, and trial-submit for
   per-op flags (`IORING_ACCEPT_MULTISHOT`, `IORING_RECV_MULTISHOT`,
-  `IOSQE_BUFFER_SELECT`). FEAT bits alone are insufficient.
-  See `doc/02-build-and-toolchain.md` "Three-layer feature detection".
+  `IOSQE_BUFFER_SELECT`). FEAT bits alone are insufficient. Not built:
+  `scripts/kernel-probe.sh` only runs `io_uring_queue_init`. See
+  [`02-build-and-toolchain.md`](02-build-and-toolchain.md) § "Three-layer
+  feature detection".
 
 ---
 

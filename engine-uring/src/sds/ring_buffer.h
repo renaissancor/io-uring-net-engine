@@ -19,7 +19,8 @@
 // across both policies, so every consumer runs ONE "byte ring -> parse
 // length-prefixed frames" loop regardless of whether the bytes arrived off a
 // socket or off a peer thread. This is the SPSC-mesh decision applied uniformly;
-// see wiki inter-thread-comms-spsc-mesh-pattern. Supersedes the earlier
+// see design-notes/2026-10-14-when-io-uring-is-justified-and-why-the-mesh-is-not.md
+// § 5.2. Supersedes the earlier
 // slot-typed spsc_queue<T,N> (retired) and the heap/auto-resize ring_buffer.
 //
 // Cursor model: enqueue_ = producer cursor (advances on enqueue), dequeue_ =

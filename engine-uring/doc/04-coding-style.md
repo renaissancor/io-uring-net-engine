@@ -8,27 +8,23 @@ rules. Reference document; consult before adding any new file.
 ## Namespace
 
 **Top-level namespaces are flat — there is no umbrella namespace.**
-Symbols are grouped by *role*, not by project name. The Linux-side
-layering is four primary tiers plus a set of diagnostic subsystems,
-all top-level peers:
+Symbols are grouped by *role*, not by project name. What exists today:
 
 ```cpp
-namespace lnx { ... }    // OS primitives
-namespace sds { ... }    // Generic data structures (independent personal library)
-namespace mem { ... }    // Memory pools
-namespace app { ... }    // Domain / runtime — workers, supervisors, sessions
-
-// Diagnostic subsystems (each groups a manager singleton with helper types):
-namespace profiler          { ... }
-namespace leak_tracker      { ... }
-namespace deadlock_profiler { ... }
-namespace guard_overflow    { ... }
-namespace log               { ... }
+namespace lnx      { ... }   // OS and compiler primitives      (engine-uring)
+namespace sds      { ... }   // generic data structures         (engine-uring)
+namespace mem      { ... }   // memory pools                    (engine-uring)
+namespace profiler { ... }   // the one built diagnostic        (engine-uring)
+namespace app      { ... }   // domain / runtime                (server-uring only)
 ```
 
+`types.h` (`u08` … `u64`, `i08` … `i64`, `byte`, `usize`, `isize`,
+`uptr`, `iptr`), the `expected` / `unexpected` aliases in
+`src/error/expected.h`, and the `LNX_TRAP` / `LNX_CHECK` macros in
+`src/check.h` are at global scope.
+
 There is no `iouring_net::` umbrella (rejected 2026-05-23 — short call
-sites, no ceremony, survives portfolio expansion to MMO + renderer).
-Consumers write `app::session`, `lnx::mutex`, `sds::ring_buffer`,
+sites, no ceremony). Consumers write `lnx::mutex`, `sds::ring_buffer`,
 `mem::packet_pool` directly.
 
 ### `lnx::` — OS primitives
@@ -38,12 +34,16 @@ Brand for code that directly wraps Linux/POSIX APIs (`pthread_*`,
 
 ```cpp
 namespace lnx {
-    class mutex, shared_mutex;
-    class atomic32, atomic64, atomic_ptr;
+    class mutex, shared_mutex;                         // src/sync/mutex.h
     class lock_guard, unique_lock, shared_lock_guard, exclusive_lock_guard;
-    class thread;
-    // future: file, socket, eventfd, timerfd, signalfd, pipe,
-    //         clock, mmap_region, ...
+    class atomic32, atomic64, atomic_ptr;              // src/sync/atomic.h
+    template <typename T> struct cache_aligned;
+    inline constexpr std::size_t CACHE_LINE_SIZE;
+    void memory_barrier();
+    class thread;                                      // src/runtime/thread.h
+    namespace this_thread { yield, sleep_for_ns, id, kernel_tid }
+    // planned, not built: file, socket, eventfd, timerfd, signalfd,
+    //                     clock, mmap_region
 }
 ```
 
@@ -54,12 +54,13 @@ No coupling to io_uring, networking, or any domain concept.
 
 ```cpp
 namespace sds {
-    class ring_buffer;
-    template<typename V> class cstr_hash_map;
-    template<typename T> class indexed_heap;
-    template<typename T> class malloc_vector;
-    template <typename T, std::size_t N> class spsc_queue;  // concurrent SPSC FIFO; uses lnx::atomic
-    class serial_buffer;
+    struct ring_sync { struct single; struct spsc; };
+    template <usize N, typename Sync = ring_sync::spsc> class ring_buffer;
+    template <usize N> using pipe = ring_buffer<N, ring_sync::spsc>;
+    template <typename T, usize N> class static_vector;
+    template <typename T> class malloc_vector;
+    template <typename V> class cstr_hash_map;
+    // planned, not built: indexed_heap, serial_buffer
 }
 ```
 
@@ -70,44 +71,33 @@ Allocator and pool subsystems.
 ```cpp
 namespace mem {
     class packet_pool;                           // TLS singleton, mmap-backed
-    // future: template<typename T> class object_pool;
+    // planned, not built: template<typename T> class object_pool;
 }
 ```
 
-### `app::` — Domain / runtime
+### `app::` — Domain / runtime (in `server-uring`)
 
-Application-level types: workers, supervisors, sessions, rooms,
-packets, message types, supervisor orchestration. Survives portfolio
-expansion (chat → MMO → renderer).
-
-```cpp
-namespace app {
-    class supervisor;
-    class worker;
-    class session;
-    class session_handle;
-    struct packet_header;
-    struct frame_view;
-    enum class close_reason;
-    // ... domain types
-}
-```
+`app::` does not exist in this library. It is `server-uring`'s namespace
+for its runtime types: `acceptor_ctl`, `acceptor_engine`, `worker_ctl`,
+`worker_engine`, `thread_ctl`, `session_table`, `session_record`,
+`config`, the mesh message structs, and the `thread_role` /
+`session_state` enums. See
+[`../../server-uring/doc/INDEX.md`](../../server-uring/doc/INDEX.md).
+Engine code never names `app::`.
 
 ### Top-level diagnostic subsystems
 
-All diagnostic subsystems sit at top level (peers of `lnx::`, `sds::`,
-`mem::`, `app::`), each grouped around a `manager` singleton plus
-helper types:
+A diagnostic subsystem sits at top level, grouped around a `manager`
+singleton plus helper types. One is built:
 
 ```cpp
-namespace profiler          { enum class time_unit; struct record;
-                              struct summary_data; class manager; class scope; }
-namespace leak_tracker      { struct info; class manager;
-                              /* operator new / delete overrides */ }
-namespace deadlock_profiler { class manager; }
-namespace guard_overflow    { class manager; /* alloc / free helpers */ }
-namespace log               { enum class level; class logger; }
+namespace profiler { enum class time_unit; struct record;
+                     struct summary_data; class manager; class scope; }
 ```
+
+Planned, not built, under the same rule: `leak_tracker::`,
+`deadlock_profiler::`, `guard_overflow::`, `log::`. Their specs are in
+[`../../design-notes/unbuilt-specs-2026-05/`](../../design-notes/unbuilt-specs-2026-05/).
 
 Folder layout (`src/diagnostic/`) groups them on disk; the namespace
 tree doesn't need to. Whether to introduce a `diag::` parent for the
@@ -124,16 +114,15 @@ to its parent.
 ### Internal vs public spelling
 
 External consumers always write the fully qualified name:
-`app::session`, `lnx::mutex`, `sds::ring_buffer`, `mem::packet_pool`.
-Internal-to-library code may `using namespace app;` (etc.) in a
-`.cpp` file for brevity but **never** in a header.
+`lnx::mutex`, `sds::ring_buffer`, `mem::packet_pool`. A `.cpp` file
+may `using namespace ...;` for brevity, **never** a header.
 
 ### Folder is independent of namespace
 
 `src/sync/` houses both `lnx::mutex` (raw API) and `lnx::atomic*`
 (both wrap POSIX/builtin primitives). `src/diagnostic/` houses
-multiple top-level diagnostic namespaces (`profiler::`,
-`leak_tracker::`, `log::`, etc.). Folders organize *function*;
+the `profiler::` namespace, and would house the planned diagnostic
+namespaces. Folders organize *function*;
 namespaces organize *API tier and contract*. They are intentionally
 orthogonal.
 
@@ -155,84 +144,83 @@ to match. cf. Boost (`Boost::boost` CMake → `boost::` C++).
 
 | Kind | Convention | Example |
 |---|---|---|
-| Class / struct | `snake_case` | `ring_buffer`, `memory_pool`, `session` |
-| Method / free function | `snake_case` | `enqueue`, `peek_frame`, `compare_exchange` |
+| Class / struct | `snake_case` | `ring_buffer`, `packet_pool`, `static_vector` |
+| Method / free function | `snake_case` | `enqueue`, `enqueue2`, `compare_exchange` |
 | Private member | `_snake_case` | `_buffer`, `_capacity`, `_head` |
 | Public member | `snake_case` | `count`, `next` |
 | Local variable | `snake_case` | `bytes_read`, `new_capacity` |
 | `static constexpr` constant | `SCREAMING_SNAKE_CASE` | `MAX_SEGMENT_SIZE`, `BUFFER_CAPACITY` |
-| Namespace | `lowercase` | `lnx`, `app`, `sds`, `mem`, `leak_tracker` |
-| Template parameter | `PascalCase`, single letter when generic | `T`, `V`, `Promise`, `Args...` |
+| Namespace | `lowercase` | `lnx`, `sds`, `mem`, `profiler` |
+| Template parameter | `PascalCase`, single letter when generic | `T`, `V`, `N`, `Sync`, `Args...` |
 | Enum class value | `snake_case` | `time_unit::nanosec` |
-| File name | `snake_case.h` / `.cpp` | `ring_buffer.h`, `memory_pool.cpp` |
-| Macro (rare; avoid) | `LNX_SCREAMING_SNAKE` | `LNX_LIKELY(x)` |
+| File name | `snake_case.h` / `.cpp` | `ring_buffer.h`, `packet_pool.cpp` |
+| Macro (rare; avoid) | `LNX_SCREAMING_SNAKE` | `LNX_CHECK(cond)`, `LNX_TRAP()` |
 
-Header guard: `#pragma once` only. First non-blank line after the
-`#pragma once` is a single-line `// <filename>.h` comment, matching the
-existing `WindowsLibrary` headers.
+**The code and `.clang-tidy` do not follow two rows of this table
+today; the author decides.**
+
+- *Private member.* Leading underscore (`_value`) in 8 engine files
+  (`atomic.h`, `mutex.h`, `thread.h`, `malloc_vector.h`,
+  `static_vector.h`, `packet_pool.{h,cpp}`, `profiler_scope.h`; about 28
+  declarations) and in all of `server-uring/src`. Trailing underscore
+  (`size_`) in 2 engine files: `cstr_hash_map.h` (13 declarations) and
+  `ring_buffer.h` (2: `sync_`, `buffer_`). `.clang-tidy:40-41` sets
+  `PrivateMemberSuffix: _` and `ProtectedMemberSuffix: _`, the trailing
+  form.
+- *`static constexpr` constant.* `SCREAMING_SNAKE_CASE` in 2 engine
+  names (`CACHE_LINE_SIZE`, `ring_buffer`'s `MASK`). `k_snake_case` in 9
+  engine names (all in `packet_pool.cpp`) and all 8 in `server-uring/src`
+  (`k_worker_count`, `k_session_capacity`, …). `kCamel` in 1
+  (`cstr_hash_map`'s `kLoadFactor`). `.clang-tidy:42` sets
+  `ConstantCase: lower_case`.
+
+`clang-tidy` is not run by CI, so neither mismatch fails a build.
+
+Header guard: `#pragma once` only. The rule for the next line is a
+single-line `// <filename>.h` comment, matching the `WindowsLibrary`
+headers. Today 11 of 13 headers have one, in two forms: bare name
+(`// thread.h`, 8 headers) and path from `src/` (`// sds/ring_buffer.h`,
+3 headers). `sds/cstr_hash_map.h` and `error/expected.h` have none.
 
 **No PascalCase.** POSIX, glibc, the Linux kernel, `liburing`, and `std::`
-are all snake_case; matching that keeps `lnx::session` and
-`io_uring_submit_sqe()` legible side by side. CUDA is the documented
+are all snake_case; matching that keeps `lnx::mutex` and
+`io_uring_submit()` legible side by side. CUDA is the documented
 exception in the C++ ecosystem; this project does not ship CUDA.
 
 ---
 
 ## File and folder layout
 
-Flat tree under `src/`. Headers and sources sit together — no separate
-`include/` directory. Per-source-file design docs live under `doc/`,
-mirroring `src/`. Library-wide docs (architecture, build, conventions)
-live under `doc/`.
+Headers and sources sit together under `src/<category>/`. There is no
+separate `include/` directory. The tree as built is in
+[`02-build-and-toolchain.md`](02-build-and-toolchain.md) § "Repository
+layout"; it is not repeated here.
 
-```
-engine-uring/
-├── src/
-│   ├── data_structure/   ring_buffer, serial_buffer, cstr_hash_map,
-│   │                     indexed_heap, malloc_vector
-│   ├── memory/           memory_pool, object_pool, leak_tracker,
-│   │                     guard_overflow
-│   ├── sync/             atomic, mutex, shared_mutex, lock_free_stack
-│   ├── diagnostic/       logger, deadlock_profiler, profiler
-│   ├── runtime/          task, reactor, job_queue, thread_context
-│   └── network/          listener, service, session, session_handle,
-│                         packet_framing
-│                         (packet_handler deferred — product-side)
-├── tests/                mirrors src/ structure
-├── examples/echo_server/
-├── benchmarks/
-├── doc/                 library-wide documentation
-│   └── 00-overview.md ... 08-test-strategy.md
-├── doc/                 per-source-file design docs (mirror of src/)
-│   ├── data_structure/<name>.md
-│   ├── memory/<name>.md
-│   ├── sync/<name>.md
-│   ├── diagnostic/<name>.md
-│   ├── runtime/<name>.md
-│   └── network/<name>.md
-└── CMakeLists.txt
-```
+Two kinds of documentation live in `doc/`:
+- **Guides** — the numbered files `00`–`08`, indexed by
+  [`README.md`](README.md), which also explains the numbering.
+- **Unit docs** — one `doc/<category>/<name>.md` per source unit,
+  describing the built unit. The map is [`INDEX.md`](INDEX.md); the shape
+  is [`TEMPLATE.md`](TEMPLATE.md).
 
-Two-tier documentation:
-- **`doc/`** — library-wide. Numbered top-level docs covering scope
-  (`00`), Win32 mapping (`01`), build/kernel/deps (`02`), this style
-  guide (`04`), CMake (`05`), system setup (`06`), CI and
-  reproducibility (`07`), and test strategy (`08`). The `03` slot is
-  empty (a retrospective journal was folded in and dropped). See
-  `doc/README.md` for the full index.
-- **`doc/`** — per-file. Each meaningful source file has a peer design
-  doc at `doc/<category>/<name>.md` describing rationale, invariants,
-  reference-repo origin, and any quirks of that one file. See
-  `doc/README.md` for the wiki ↔ src/ mapping table.
+### Include paths
 
-`#include` paths are project-relative inside `src/`:
+Rule: include project headers by their path from `src/`:
 
 ```cpp
-#include "data_structure/ring_buffer.h"
-#include "memory/memory_pool.h"
+#include "sds/ring_buffer.h"
+#include "memory/packet_pool.h"
 ```
 
-The CMake target adds `src/` to its include directories.
+The CMake target adds `src/` to its include directories, and the
+installed target adds `<prefix>/include/iouring_net`, so the same
+spelling works in-tree and for consumers. This is the majority form:
+8 of the 14 project includes in `src/`, every include in `tests/` and
+`examples/`, and every engine include in `server-uring/src`. The
+exceptions are relative includes in three headers:
+`sds/ring_buffer.h` (`"../sync/atomic.h"`, `"../types.h"`),
+`sds/pipe.h` (`"ring_buffer.h"`, `"../types.h"`) and
+`sds/static_vector.h` (`"../check.h"`, `"../types.h"`).
 
 ---
 
@@ -244,15 +232,28 @@ The hot path is per-connection recv/send dispatch. Everything else is
 **Layout and aliasing**
 - `alignas(64)` on shared atomic state to prevent false sharing on
   x86_64. Matches `WinAtomic.h:8`.
-- `volatile` only inside atomic wrappers where the wrapper requires it
-  (`atomic32::_value`); never as a substitute for memory-order semantics.
+- `volatile` is never a substitute for memory-order semantics. The
+  atomic wrappers keep plain storage (`atomic32::_value` is `int32_t`)
+  and get ordering from the `__atomic_*` builtins.
 
-**Errors and exceptions**
+### Error model
+
+What the code does today:
+
 - Hot-path methods are `noexcept`.
-- I/O failures return `expected<T, std::error_code>` (project alias —
-  see "Project type aliases" below).
-- Programming errors throw — but only off the hot path (setup, parsing,
-  configuration).
+- **Programming errors trap.** `LNX_CHECK(cond)` is always on, in debug
+  and release, and traps through `LNX_TRAP()` ([`check.md`](check.md)).
+  Project code does not throw. One known exception to the macro rule:
+  `src/diagnostic/profiler_scope.cpp` still uses `<cassert>` `assert`
+  (lines 49, 65, 199, 207).
+- **Exceptions are not used for control flow, and they are not compiled
+  out.** No target passes `-fno-exceptions`. A `new` that fails inside a
+  `noexcept` function terminates.
+- **I/O failure: `expected<T, std::error_code>` is the documented plan,
+  and nothing returns it yet.** The alias exists
+  ([`error/expected.md`](error/expected.md)); no function in `src/` or
+  `server-uring/src` returns an `expected`. When one does, `std::error_code`
+  is the `E`. That is the one permitted use of `std::error_code`.
 - "If `bad_alloc`, terminate" is acceptable for primitive containers;
   call it out in a comment on the constructor that allocates.
 
@@ -280,10 +281,10 @@ never `tl::expected` or `std::expected` directly.
 - No hidden allocations on the hot path. Per-connection state goes
   through `mem::` pools (`mem::packet_pool` today; future
   `mem::object_pool`).
-- `new` / `delete` are intercepted by `leak_tracker::manager` in debug
-  builds. The tracker's storage uses `malloc_vector` to avoid recursive
-  allocation. Code reachable from `operator new` MUST NOT itself call
-  `new` — use `malloc_vector` or stack/static storage.
+- Planned, not built: `leak_tracker::manager` would intercept `new` /
+  `delete` in debug builds, with its storage in `malloc_vector` to avoid
+  recursive allocation. Nothing intercepts them today. If it lands, code
+  reachable from `operator new` must not itself call `new`.
 
 **Construction**
 - Rule of 5 always explicit. Copy and move are `= delete` unless
@@ -291,10 +292,14 @@ never `tl::expected` or `std::expected` directly.
 - Singletons use a private constructor + `static instance()` accessor
   (matches `Profiler::Manager`, `NewTracer::Manager` patterns).
 
-**Inlining**
-- Header-only methods get `inline` explicitly even when defined in-class
-  (matches existing `RingBuffer.h` / `SerialBuffer.h` style; redundant by
-  language rule, but kept for consistency).
+**Inlining** (rule not followed today)
+- The rule: header-only methods get `inline` explicitly even when
+  defined in-class (matches the `RingBuffer.h` / `SerialBuffer.h` style
+  of the reference repos; redundant by language rule).
+- The code: `sync/atomic.h`, `sync/mutex.h`, `runtime/thread.h` and
+  `check.h` write `inline`. The other nine headers, including
+  `sds/ring_buffer.h`, do not. The author decides whether to keep the
+  rule.
 - Source-file methods do not get `inline` unless they are header-defined
   templates.
 
@@ -302,8 +307,10 @@ never `tl::expected` or `std::expected` directly.
 
 ## C++ standard
 
-- **C++20. Locked.** Concepts, ranges, `std::jthread`,
-  `std::stop_token`, designated initializers, `<bit>`.
+- **C++20. Locked.** The code uses no C++20 library facility by name
+  today. `std::jthread` and `std::stop_token` are banned below (threads
+  are `lnx::thread`). Floors are in
+  [`02-build-and-toolchain.md`](02-build-and-toolchain.md).
 - **`<format>` is not part of the baseline.** libstdc++-12 (the floor)
   ships an incomplete `std::format`. All formatted output goes through
   `{fmt}` (`fmt::format`, `fmt::print`, `fmt::println`).
@@ -328,7 +335,9 @@ constructs that don't drag in allocator/exception machinery.
 |---|---|---|
 | Type traits | `std::is_trivially_copyable_v`, `std::is_standard_layout_v`, `std::declval`, `std::remove_cv_t` | Compile-time only; zero runtime cost; no allocator |
 | Typedef aliases | `std::size_t`, `std::byte`, `std::uint8_t`, `std::int32_t`, `std::uint64_t`, `std::ptrdiff_t`, `std::nullptr_t` | Aliases for `<cstdint>` / `<cstddef>` types — same machine code |
-| C-library funcs | `std::memcpy`, `std::memset`, `std::memmove`, `std::memcmp`, `std::aligned_alloc`, `std::free` | C ABI; no allocator, no exceptions, no hidden state |
+| C-library funcs | `std::memcpy`, `std::memset`, `std::memmove`, `std::memcmp`, `std::malloc`, `std::aligned_alloc`, `std::free` | C ABI; no allocator, no exceptions, no hidden state |
+| Utility | `std::move`, `std::forward`, `std::pair` (as an iterator `value_type` in `cstr_hash_map.h:99`), `std::launder`, `std::numeric_limits` | Compile-time or trivial; no allocator |
+| Iterator tags | `std::forward_iterator_tag`, `std::random_access_iterator_tag` | Empty tag types for `<iterator>` interop |
 | View types | `std::span<T>`, `std::string_view` | Pointer + length; no allocation; no exceptions |
 | `<bit>` helpers | `std::countr_zero`, `std::popcount`, `std::bit_cast`, `std::has_single_bit` | Compile to single instructions; no runtime cost |
 
@@ -340,7 +349,7 @@ constructs that don't drag in allocator/exception machinery.
 | Smart pointers | `std::unique_ptr`, `std::shared_ptr`, `std::weak_ptr` | Manual `new`/`delete` with `LNX_CHECK` invariants, or arena-backed allocation. Architecture v1 avoids `shared_ptr` entirely |
 | Callables | `std::function`, `std::bind` | Function pointers, template parameters, or call-site lambdas |
 | Sync primitives | `std::mutex`, `std::shared_mutex`, `std::atomic<T>`, `std::thread`, `std::jthread`, `std::condition_variable`, `std::latch`, `std::barrier` | `lnx::mutex`, `lnx::shared_mutex`, `lnx::atomic_*`, `lnx::thread` (`src/sync/`, `src/runtime/thread.h`) |
-| Error / fatal | `std::abort`, `std::terminate`, `std::system_error`, `std::error_code`, `std::exception`, all of `<stdexcept>` | `LNX_TRAP()` / `LNX_CHECK` for fatals; `tl::expected<T, E>` for recoverable errors. Project bans exceptions. |
+| Error / fatal | `std::abort`, `std::terminate`, `std::system_error`, `std::exception`, all of `<stdexcept>`, `<cassert>` | `LNX_TRAP()` / `LNX_CHECK` for fatals; `expected<T, E>` for recoverable errors. `std::error_code` is allowed only as the `E` of `expected` (see § "Error model"). |
 | Streams | `std::cout`, `std::cerr`, `std::cin`, `std::ostream`, `std::ifstream` | `fmt::print` / `fmt::println` for stdout/stderr; raw `read()` / `write()` or `fopen` / `fwrite` for files |
 | Format | `std::format`, `std::print`, `std::println` | `fmt::format` / `fmt::print` / `fmt::println` (`{fmt}` is in the toolchain) |
 
@@ -355,7 +364,11 @@ allocator/exception model. `std::mutex::lock()` is specified to throw
 forced to break its WinAPI-port contract. `std::vector::push_back` can
 throw `std::bad_alloc`. Every owning std:: container internally calls
 `operator new`. None of this is compatible with the project's
-no-exceptions floor. Sync-primitive scope was decided 2026-05-15
+no-exceptions floor.
+
+**Known violations in shipped code.** `src/diagnostic/profiler_scope.cpp`
+uses `std::ofstream` and `std::string` (lines 128, 154, 178) for its
+`save_*` file output, and `assert` (see § "Error model"). Sync-primitive scope was decided 2026-05-15
 (commit `73098157`); extended project-wide 2026-05-19.
 
 ### Tests are exempt, on purpose
@@ -397,10 +410,8 @@ under this rule, and neither needs changing.
 
 - [ ] Symbols placed per namespace tier — `lnx::` for OS primitive
       wrappers; `sds::` for generic data structures; `mem::` for memory
-      pools; `app::` for domain/runtime (worker, supervisor, session,
-      etc.); top-level `profiler::`, `leak_tracker::`, `log::`,
-      `deadlock_profiler::`, `guard_overflow::` for diagnostic
-      subsystems
+      pools; a top-level namespace per diagnostic subsystem
+      (`profiler::` today). `app::` belongs to `server-uring`.
 - [ ] Class, method, member names are `snake_case` (members `_snake_case`)
 - [ ] `static constexpr` constants are `SCREAMING_SNAKE_CASE`
 - [ ] Hot-path methods are `noexcept`
@@ -408,4 +419,6 @@ under this rule, and neither needs changing.
 - [ ] `#pragma once` at top; first non-blank line is a `// <filename>.h`
       comment
 - [ ] Header and source live in the same `src/<category>/` directory
-- [ ] Peer design doc exists at `doc/<category>/<name>.md`
+- [ ] Includes use the path from `src/` (§ "Include paths")
+- [ ] Peer unit doc exists at `doc/<category>/<name>.md` and is listed in
+      [`INDEX.md`](INDEX.md)

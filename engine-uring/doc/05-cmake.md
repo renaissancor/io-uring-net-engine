@@ -4,16 +4,22 @@ How CMake is configured: target shape, warning set, sanitizer presets,
 and the canonical `cmake/deps.cmake` dependency-resolution pattern.
 
 For the *what* (language standard, kernel requirements, deps versions),
-see `02-build-and-toolchain.md`. For the *how* of installing on a fresh
+see [`02-build-and-toolchain.md`](02-build-and-toolchain.md), which owns
+the floors. For the *how* of installing on a fresh
 box, see `06-system-setup.md`.
 
 ---
 
 ## Target shape
 
-- One `add_library(iouring_net STATIC ...)` target plus per-test
-  executables. **Do not** create one library per layer — keeps ABI
-  surface visible and preserves single-include consumer ergonomics.
+- One `add_library(iouring_net STATIC ...)` target
+  (`CMakeLists.txt:26-29`), one test executable `iouring_net-test`
+  (`tests/CMakeLists.txt`, all eleven test files), and one example,
+  `iouring_net-hello`. **Do not** create one library per layer — keeps
+  ABI surface visible and preserves single-include consumer ergonomics.
+- `catch_discover_tests(... DISCOVERY_MODE PRE_TEST)` registers each
+  Catch2 `TEST_CASE` as its own CTest test, so `ctest` lists 96 tests
+  from the one binary.
 - Language standard expressed via:
   `target_compile_features(iouring_net PUBLIC cxx_std_20)`.
 
@@ -21,8 +27,9 @@ box, see `06-system-setup.md`.
 
 ## Warning set
 
-Lives in `cmake/compiler-warnings.cmake`, applied to every project
-target via `target_compile_options`:
+Lives in `cmake/compiler-warnings.cmake`, applied `PRIVATE` to the
+three project targets (`iouring_net`, `iouring_net-test`,
+`iouring_net-hello`) via `iouring_net_apply_warnings`:
 
 ```
 -Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor -Wold-style-cast
@@ -35,18 +42,39 @@ explicitly deferred at v0 and enabled per-subsystem as code matures.
 
 ---
 
-## Sanitizer presets (`CMakePresets.json`)
+## Presets (`CMakePresets.json`)
 
-| Preset    | Flags                                            | Use                                   |
-|-----------|--------------------------------------------------|---------------------------------------|
-| `default` (test preset) | `default` build + `LSAN_OPTIONS=detect_leaks=0` | stable tests in ptrace/sandboxed environments |
-| `default-lsan` (test preset) | `default` build (LeakSanitizer enabled) | strict leak checks where ptrace is available |
-| `default-no-lsan` (test preset) | alias of stable mode (`detect_leaks=0`) | compatibility with older doc/commands |
-| `tsan`    | `-O1 -g -fsanitize=thread`                       | mandatory for any concurrency PR      |
-| `release` | `-O2 -DNDEBUG -fuse-ld=lld`                      | release/perf builds                   |
+Configure presets (each has a build preset of the same name):
 
-ASan and TSan **cannot** combine in the same binary. Run two CI jobs.
-See `07-ci-and-reproducibility.md` for the matrix.
+| Preset | `CMAKE_BUILD_TYPE` | Compiler / linker | Sanitizer | Binary dir |
+|---|---|---|---|---|
+| `default` | Debug | system default | ASan + UBSan | `build/default` |
+| `tsan` | RelWithDebInfo | system default | TSan | `build/tsan` |
+| `release` | Release | system default, `-fuse-ld=lld` | none | `build/release` |
+| `floor` | Debug | `g++-12` | ASan + UBSan | `build/floor` |
+
+The optimisation level comes from CMake's defaults for the build type
+(`-O3 -DNDEBUG` for Release, `-O2 -g -DNDEBUG` for RelWithDebInfo on
+gcc and clang). The presets do not set `-O` flags. The `release`
+preset's display name says "-O2"; that label is wrong.
+
+Test presets:
+
+| Test preset | Configure preset | Environment |
+|---|---|---|
+| `default` | `default` | `LSAN_OPTIONS=detect_leaks=0` (stable in ptrace/sandboxed environments) |
+| `default-lsan` | `default` | LeakSanitizer on (where ptrace works) |
+| `default-no-lsan` | `default` | same as `default`; kept for older commands |
+| `tsan` | `tsan` | none; run under `setarch "$(uname -m)" -R` on Ubuntu 24.04 (see `08-test-strategy.md`) |
+| `release` | `release` | none |
+| `floor` | `floor` | none |
+
+CI uses only the `floor` preset. The other CI jobs configure with plain
+`-DCMAKE_BUILD_TYPE` flags, not presets (see
+[`07-ci-and-reproducibility.md`](07-ci-and-reproducibility.md)).
+
+ASan and TSan **cannot** combine in the same binary, which is why TSan
+is its own preset and its own CI job.
 
 ---
 
@@ -61,67 +89,35 @@ contract. A single `cmake/deps.cmake` owns version floors and tag pins;
 not work. Use `ExternalProject_Add` to run `configure && make`, then
 expose an `IMPORTED` target.
 
+`cmake/deps.cmake` is the reference; read it rather than a copy. Its
+shape, per dependency:
+
+| Dep | Fast path | Fallback | Lines |
+|---|---|---|---|
+| `liburing` | `pkg_check_modules(LIBURING IMPORTED_TARGET GLOBAL liburing>=2.5)` | `ExternalProject_Add(liburing_ep ...)`, autotools `configure && make`, exposed as `IMPORTED` `liburing::uring` | `:26-52` |
+| `{fmt}` | `find_package(fmt 10 CONFIG QUIET)` | `FetchContent` tag `10.2.1` | `:57-67` |
+| `Catch2` | `find_package(Catch2 3.4.0 CONFIG QUIET)` | `FetchContent` tag `v3.4.0`, then `extras/` appended to `CMAKE_MODULE_PATH` for `include(Catch)` | `:74-86` |
+| `tl::expected` | none | always `FetchContent` tag `v1.1.0`, `EXPECTED_BUILD_TESTS OFF` | `:91-97` |
+
+The Catch2 lines, since older copies of this guide had them wrong:
+
 ```cmake
-# cmake/deps.cmake — single canonical dep list
-include(FetchContent)
-include(ExternalProject)
-find_package(PkgConfig REQUIRED)
-find_package(Threads   REQUIRED)   # exposes Threads::Threads (-pthread)
-
-set(LIBURING_FLOOR "2.5")
-set(LIBURING_TAG   "liburing-2.5")
-set(FMT_FLOOR      "10")
-set(FMT_TAG        "10.2.1")
-set(CATCH2_FLOOR   "3.4.0")
-set(CATCH2_TAG     "v3.4.0")
-set(TL_EXP_TAG     "v1.1.0")
-
-# liburing — autotools fallback when the system version is below floor
-pkg_check_modules(LIBURING IMPORTED_TARGET liburing>=${LIBURING_FLOOR})
-if(NOT LIBURING_FOUND)
-  set(LIBURING_INSTALL_DIR ${CMAKE_BINARY_DIR}/_deps/liburing-install)
-  set(LIBURING_LIB         ${LIBURING_INSTALL_DIR}/lib/liburing.a)
-  set(LIBURING_INC         ${LIBURING_INSTALL_DIR}/include)
-  ExternalProject_Add(liburing_ep
-    GIT_REPOSITORY https://github.com/axboe/liburing.git
-    GIT_TAG ${LIBURING_TAG}
-    CONFIGURE_COMMAND <SOURCE_DIR>/configure --prefix=${LIBURING_INSTALL_DIR}
-    BUILD_COMMAND     make -j
-    INSTALL_COMMAND   make install
-    BUILD_IN_SOURCE   1
-    BUILD_BYPRODUCTS  ${LIBURING_LIB})         # required for Ninja
-  file(MAKE_DIRECTORY ${LIBURING_INC})         # so INTERFACE dir exists at config time
-  add_library(liburing::uring STATIC IMPORTED GLOBAL)
-  add_dependencies(liburing::uring liburing_ep)
-  set_target_properties(liburing::uring PROPERTIES
-    IMPORTED_LOCATION             ${LIBURING_LIB}
-    INTERFACE_INCLUDE_DIRECTORIES ${LIBURING_INC})
-endif()
-
-# fmt / Catch2 / tl::expected — CMake-native FetchContent
-find_package(fmt ${FMT_FLOOR} CONFIG QUIET)
-if(NOT fmt_FOUND)
-  FetchContent_Declare(fmt GIT_REPOSITORY https://github.com/fmtlib/fmt.git GIT_TAG ${FMT_TAG})
-  FetchContent_MakeAvailable(fmt)
-endif()
-find_package(Catch2 3 CONFIG QUIET)
-if(NOT Catch2_FOUND)
-  FetchContent_Declare(Catch2 GIT_REPOSITORY https://github.com/catchorg/Catch2.git GIT_TAG ${CATCH2_TAG})
+find_package(Catch2 ${CATCH2_FLOOR} CONFIG QUIET)   # CATCH2_FLOOR = 3.4.0
+if(Catch2_FOUND)
+  message(STATUS "deps: Catch2 ${Catch2_VERSION} via find_package")
+else()
+  FetchContent_Declare(Catch2
+    GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+    GIT_TAG        ${CATCH2_TAG}                     # v3.4.0
+    GIT_SHALLOW    TRUE)
   FetchContent_MakeAvailable(Catch2)
+  list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 endif()
-FetchContent_Declare(tl_expected GIT_REPOSITORY https://github.com/TartanLlama/expected.git GIT_TAG ${TL_EXP_TAG})
-FetchContent_MakeAvailable(tl_expected)
-
-# Tag pins exported as a sourceable env file for scripts/emit-snapshot.sh
-configure_file(
-  ${CMAKE_SOURCE_DIR}/cmake/deps-pins.env.in
-  ${CMAKE_BINARY_DIR}/deps-pins.env @ONLY)
-# deps-pins.env.in contents:
-#   LIBURING_TAG=@LIBURING_TAG@
-#   FMT_TAG=@FMT_TAG@
-#   CATCH2_TAG=@CATCH2_TAG@
-#   TL_EXP_TAG=@TL_EXP_TAG@
 ```
+
+At the end, `configure_file` writes the four tags into a sourceable
+pins file in the build directory (`deps.cmake:102-104`) for
+`scripts/emit-snapshot.sh`.
 
 ---
 
@@ -136,17 +132,27 @@ binding declaration.
 
 ## Install layout
 
-CMake installs:
+`cmake --install` writes:
 
 - `lib/libiouring_net.a`
-- headers from `src/**/*.h{,pp}` to `<prefix>/include/iouring_net/`
-- export targets + package files to
+- the headers in the `FILE_SET iouring_net_public_headers` allowlist
+  (`CMakeLists.txt:40-58`), to `<prefix>/include/iouring_net/`,
+  keeping their path under `src/`. It is an explicit list, not a glob:
+  13 headers, including `src/sync/mutex.h`, which was missing from the
+  list until 2026-10-15. A header not on the list is not installed, even
+  if it sits in `src/`. The CI `engine-and-server` job fails when a
+  header `server-uring` needs is missing.
+- `iouring_netTargets.cmake`, `iouring_netConfig.cmake` and
+  `iouring_netConfigVersion.cmake` (`SameMajorVersion`), to
   `<prefix>/lib/cmake/iouring_net/`
 
-External consumers write:
+The installed target's include directory is
+`<prefix>/include/iouring_net` (`CMakeLists.txt:59-61`). Consumers
+therefore include with no `iouring_net/` prefix, the same way in-tree
+code does:
 
 ```cpp
-#include <iouring_net/data_structure/ring_buffer.h>
+#include "sds/ring_buffer.h"
 ```
 
 Basic consume flow:
@@ -156,9 +162,34 @@ find_package(iouring_net CONFIG REQUIRED)
 target_link_libraries(my_target PRIVATE iouring_net::iouring_net)
 ```
 
+**What `iouring_netConfig.cmake` requires of the consumer**
+(`cmake/iouring_netConfig.cmake.in`):
+
+- `Threads`;
+- `{fmt}` ≥ 10 as a CMake package (`find_dependency(fmt 10 CONFIG REQUIRED)`);
+- `tl-expected` as a CMake package (`find_dependency(tl-expected CONFIG REQUIRED)`);
+- `liburing` ≥ 2.5 through `pkg-config`, unless the consumer already
+  defines `liburing::uring`; otherwise configuration stops with a
+  fatal error.
+
+How the CI prefix satisfies the `fmt` and `tl-expected` requirements
+(system packages, or the fetched projects' own install rules running
+under `cmake --install`) is unverified.
+
+**Untested path.** When the build vendored liburing (system liburing
+below 2.5, as on Ubuntu 22.04), `liburing::uring` is an `IMPORTED`
+target pointing into the build tree, and the installed config still
+looks for liburing through `pkg-config`. No CI job installs from a
+vendored-liburing build: `engine-floor` (22.04) does not install, and
+the jobs that install run on 24.04, which has liburing 2.5. Whether that
+round trip works is unverified.
+
+`examples/hello` links the in-tree target, through `BUILD_INTERFACE`,
+so it does not exercise the install surface either.
+
 No separate `include/` directory inside the source tree — see
-`02-build-and-toolchain.md` § "Repository layout" for the full
-in-tree path convention.
+[`02-build-and-toolchain.md`](02-build-and-toolchain.md) § "Repository
+layout".
 
 ---
 

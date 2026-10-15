@@ -1,5 +1,6 @@
-// Placeholder source file so iouring_net can be a STATIC library target
-// from the first commit, before any real .cpp lands. Remove this file
-// when the first subsystem source file appears under src/<category>/.
+// Placeholder source file, added so iouring_net could be a STATIC library
+// target before any real .cpp existed. It is now redundant: the target also
+// compiles src/diagnostic/profiler_scope.cpp and src/memory/packet_pool.cpp.
+// It can be removed together with its line in CMakeLists.txt.
 
 namespace { [[maybe_unused]] int iouring_net_placeholder = 0; }

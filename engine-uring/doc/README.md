@@ -1,11 +1,11 @@
 # `doc/` — project guides + per-unit code docs
 
 This file indexes the **project-level guides** at `doc/` root. The
-**per-unit docs** live under `doc/<category>/` mirroring `src/` 1:1, and each
-one **describes the code that exists** — API, invariants, failure behaviour,
-existing tests — written from the header and stale the moment the header
-changes. [`INDEX.md`](INDEX.md) is the code map. The *why*, and anything that
-describes code not yet or never built, is dated deliberation in
+**per-unit docs** live under `doc/<category>/` mirroring `src/` 1:1, and
+[`INDEX.md`](INDEX.md) is their code map. Their contract: a doc/<unit>.md
+describes the built unit; when it and the header disagree, the header is
+right and the doc is fixed. The *why*, and anything that describes code not
+yet or never built, is dated deliberation in
 [`../../design-notes/`](../../design-notes/).
 
 ## What each guide covers
@@ -20,18 +20,28 @@ describes code not yet or never built, is dated deliberation in
 | [`06-system-setup.md`](06-system-setup.md)  | new contributor       | Distro-specific install runbook, smoke tests, kernel sanity check.                                     |
 | [`07-ci-and-reproducibility.md`](07-ci-and-reproducibility.md) | release engineer | CI matrix, floor job, Dockerfile, devcontainer, `version-snapshot.txt`.                            |
 | [`08-test-strategy.md`](08-test-strategy.md) | test author          | Test pyramid, per-subsystem coverage targets, sanitizer policy, wire-format parity test.              |
-| [`2026-05-14-project-split.md`](../../design-notes/2026-05-14-project-split.md) | architect, integrator | Library / product two-repo architecture, boundary criteria, `find_package` seam, when to split. *(Historical — the split was later rejected; monorepo now.)* |
-| [`10-realtime-server-architecture.md`](../../server-uring/doc/10-realtime-server-architecture.md) | everyone | Runtime shape, thread roles, ownership invariants, client state machine, first three-thread milestone. |
 
-The `03-` slot is intentionally empty; an earlier
-`03-second-pass-findings.md` retrospective was folded into the active
-docs and dropped (the journal is preserved in git history).
+**Numbering.** The guides are numbered 00 to 08. The `03-` slot is empty on
+purpose: an earlier `03-second-pass-findings.md` retrospective was folded
+into the active docs and dropped (the journal is preserved in git history).
+The series continues outside this directory: 09 (project split) became
+[`2026-05-14-project-split.md`](../../design-notes/2026-05-14-project-split.md),
+and 10 is the runtime architecture in server-uring. This paragraph is the
+one place the numbering is explained.
+
+**See also**, outside this directory:
+[`10-realtime-server-architecture.md`](../../server-uring/doc/10-realtime-server-architecture.md)
+(runtime shape, thread roles, ownership invariants, client state machine)
+and
+[`2026-05-14-project-split.md`](../../design-notes/2026-05-14-project-split.md)
+(the two-repo library/product split, later rejected for the monorepo; a
+dated note, historical).
 
 ## Suggested reading order
 
 - **Reading a unit:** `INDEX.md` → the unit's `doc/<path>.md` → its header.
-- **First-time reader:** `00` → `10` → `01` → `04`. After that you can read any
-  per-file spec independently.
+- **First-time reader:** `00` → server-uring's `10` → `01` → `04`. After
+  that you can read any per-unit doc independently.
 - **Setting up a dev box:** `06` → `02` (kernel section) → `05`.
 - **Touching CI / release:** `07` → `02` (kernel section) → `05`.
-- **Writing a test:** `08` → the relevant per-file spec.
+- **Writing a test:** `08` → the relevant per-unit doc.

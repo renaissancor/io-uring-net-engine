@@ -1,47 +1,33 @@
 # engine-uring
 
-A Linux-native C++20 realtime interaction network engine for MMO/RTS-style
-servers, built on `io_uring`. The first demo is room-based chat; the engine
-target is persistent TCP sessions, world-thread ownership, packet routing, and
-lock-free thread-to-thread messaging on Linux `io_uring`.
+The primitive library under the project's io_uring server. It builds one
+static library, `iouring_net` (CMake package `iouring_net::iouring_net`):
+thirteen units of atomics, mutexes, ring buffers, containers, a packet
+pool, a thread wrapper and a profiler. Why the project exists is in the
+root [`README.md`](../README.md).
 
-The reason this runtime exists is not only throughput — it is to keep the
-packet-to-authoritative-state path short, bounded, and inspectable under
-realtime interaction load. It carries the engine-primitives lessons of the
-Windows IOCP family of reference projects (architectural inspiration, not a
-compatibility goal) onto a 2026-relevant Linux stack.
-
-See [`../server-uring/doc/10-realtime-server-architecture.md`](../server-uring/doc/10-realtime-server-architecture.md)
-for the runtime shape, ownership invariants, and the first three-thread
-milestone (the runtime itself lives in `../server-uring/`, consuming this
-engine through its install prefix). (No coroutines are implemented yet — the runtime path is hand-written
-`io_uring` SQEs; the identity is deliberately not tied to coroutines until such
-code exists.)
-
-Landed so far: the CMake scaffolding + dependency graph (`liburing`, `{fmt}`,
-`Catch2`, `tl::expected`) + CI floor job, the primitive layer
-(`sds::ring_buffer`, `mem::packet_pool`, `sync::` atomics/mutex,
-`diagnostic::profiler_scope`), and — now in `../server-uring/` — the 3-role supervisor/acceptor/worker boot
-spine and the thread-mesh runtime (`sds::pipe` framed by `app/mesh.h`, `app::session_table`).
-The data path on top — protocol framing, worker-side session storage, rooms, and
-the per-worker `io_uring` chat loop — is the current work. Each source unit has a
-doc describing it under `doc/<category>/<name>.md` (map: `doc/INDEX.md`); the
-runtime architecture lives in
-`../server-uring/doc/10-realtime-server-architecture.md`.
+The runtime is not here. The supervisor / acceptor / worker threads, the
+mesh between them (`sds::pipe` framed by
+[`../server-uring/src/mesh.h`](../server-uring/src/mesh.h)) and the
+session table live in [`../server-uring/`](../server-uring/), which
+consumes this library through its install prefix. Its shape and
+ownership invariants are in
+[`../server-uring/doc/10-realtime-server-architecture.md`](../server-uring/doc/10-realtime-server-architecture.md).
 
 ---
 
 ## Quick start
 
-Verified on Ubuntu 24.04 / WSL2 (kernel 6.6+) with `g++-12` or newer and
-`liburing-dev >= 2.5`. See `doc/06-system-setup.md` for the full
-distro-aware install runbook.
+Verified on Ubuntu 24.04 / WSL2 (kernel 6.6+) with `liburing-dev >= 2.5`.
+Floors are in [`doc/02-build-and-toolchain.md`](doc/02-build-and-toolchain.md);
+the distro-aware install runbook is
+[`doc/06-system-setup.md`](doc/06-system-setup.md).
 
 ```bash
 make hello                     # configure + build + run examples/hello
 make test                      # configure + build + ctest (default preset)
-make test-sds                  # configure + build + run only sds:: tests
-make test  PRESET=floor        # same, but on the gcc-12 floor preset
+make test-sds                  # configure + build + run only [sds] tests
+make test  PRESET=floor        # same, but on the g++-12 floor preset
 make build PRESET=release      # release build, no sanitizers
 make help                      # list every target
 ```
@@ -64,9 +50,9 @@ Three predecessor repositories live at `~/CLionProjects/`:
 | `WindowsLibrary`   | Utility layer: atomics, mutexes, threads, smart ptrs    |
 
 All three are Windows-bound. The systems-level lessons in them — memory
-pools, lock-free stacks, per-entity job queues, packet framing — are
-OS-agnostic at the conceptual layer. This project preserves those lessons
-while replacing the Windows surface with `io_uring`, POSIX, and modern C++.
+pools, lock-free stacks, packet framing — are OS-agnostic at the
+conceptual layer. This library carries the ones that are built over to
+POSIX and modern C++.
 
 The Windows repos remain as **read-only architectural references**. Nothing
 in this repo links against them.
@@ -75,33 +61,33 @@ in this repo links against them.
 
 ## Scope
 
-v1 milestone is **a single SessionManager + one WorldThread carrying room
-chat** (connect → room select → chat → disconnect), not merely an echo server
-over one connection. The `io_uring` echo smoke remains a low-level transport
-test, not the product milestone. See
-[`../server-uring/doc/10-realtime-server-architecture.md`](../server-uring/doc/10-realtime-server-architecture.md).
+This library's scope is the primitives. It has no reactor, transport,
+session or framing unit; the only `io_uring` code in it is the echo smoke
+test, `tests/net/echo_smoke_test.cpp`.
 
-In scope for v1:
+What it provides today:
 
-1. **Fused worker-owner data plane** — one `io_uring` loop per worker owns its
-   fds, recv/send rings, and room state; recv completion, framing, handler
-   execution, and state mutation all run on that one thread. No separate network
-   thread; no coroutines.
-2. **Three-role runtime** — supervisor (spawn/shutdown), SessionManager/acceptor
-   (accept + session authority map), worker (owns adopted fds + rooms), wired by
-   SPSC byte pipes (`sds::pipe`, framed by `app/mesh.h`).
-3. **Room chat over the custom frame** — `[uint16 size | uint16 id][payload]`;
-   join / chat / leave, with gameplay packets gated behind `S_ENTER_WORLD_OK`.
-4. **Primitive layer** — `mem::packet_pool` (three fixed buckets over one
-   per-thread `mmap` region), `sds::ring_buffer`, and the `sync::` primitives
-   (project-owned `lnx::atomic*` / `lnx::mutex`, **no `std::` sync types** — see
-   the No-STL policy in `doc/04-coding-style.md`).
+- **Foundation** — `types.h` scalar aliases, `LNX_CHECK` / `LNX_TRAP`
+  (`check.h`), the `expected` / `unexpected` aliases over `tl::expected`.
+- **Sync** — `lnx::atomic32` / `atomic64` / `atomic_ptr`, `lnx::mutex`,
+  `lnx::shared_mutex` and their guards. **No `std::` sync types** — see
+  the No-STL policy in
+  [`doc/04-coding-style.md`](doc/04-coding-style.md).
+- **Data structures** — `sds::ring_buffer<N, Sync>`, `sds::pipe<N>` (the
+  SPSC ring the mesh uses), `sds::static_vector`, `sds::malloc_vector`,
+  `sds::cstr_hash_map`.
+- **Memory** — `mem::packet_pool`: three fixed buckets over one
+  per-thread `mmap` region.
+- **Runtime and diagnostics** — `lnx::thread`, `profiler::scope`.
 
-Out of scope for v1: real login/auth, database/persistence, TLS, multiple
-workers, world migration, and Windows compatibility shims. Benchmark claims
-about *this* server wait for its data path; the hypothesis they will test is
-already written (`../design-notes/2026-09-02-where-io-uring-becomes-meaningful.md`). (Room chat itself is *in* scope — it is the v1 milestone, a testbed for
-the future interaction-space model.)
+The product milestone (an acceptor and one worker carrying room chat,
+with gameplay packets gated behind `S_ENTER_WORLD_OK`) belongs to
+`server-uring`; see
+[doc/10](../server-uring/doc/10-realtime-server-architecture.md) § 5.
+Out of scope for the library: game logic, login/auth, persistence, TLS,
+and Windows compatibility shims. Benchmark claims about the io_uring
+server wait for its data path; the hypothesis they will test is
+[`../design-notes/2026-09-02-where-io-uring-becomes-meaningful.md`](../design-notes/2026-09-02-where-io-uring-becomes-meaningful.md).
 
 ---
 
@@ -109,53 +95,56 @@ the future interaction-space model.)
 
 Documentation is split into three trees:
 
-- **`doc/`** — the code documentation you build from. Project guides at the root
-  (`doc/INDEX.md` is the entry point: build order + dependency graph), and
-  per-source-file specs mirroring `src/` 1:1 under `doc/<path>.md`. This is the
-  **source of truth** — an agent can implement a unit from its spec alone.
-- **`../design-notes/`** — the dated brainstorm journal (the *why*: rationale,
-  alternatives, rejected ideas). Read for context; never a build dependency.
+- **`doc/`** — the guides (`00`–`08`) and one doc per source unit,
+  mirroring `src/`. A `doc/<unit>.md` describes the built unit; when it
+  and the header disagree, the header is right and the doc is fixed.
+  [`doc/INDEX.md`](doc/INDEX.md) is the map.
+- **[`../design-notes/`](../design-notes/)** — the dated decision journal
+  (the *why*: rationale, alternatives, rejected ideas, and the specs of
+  units that were never built). Read for context; never a build
+  dependency.
 - **`src/`** — the code.
 
-Start with `doc/INDEX.md`, then `doc/00-overview.md` for scope and the layered
-map, and `../server-uring/doc/10-realtime-server-architecture.md` for the runtime shape.
+Start with [`doc/INDEX.md`](doc/INDEX.md), then
+[`doc/00-overview.md`](doc/00-overview.md), and
+[`../server-uring/doc/10-realtime-server-architecture.md`](../server-uring/doc/10-realtime-server-architecture.md)
+for the runtime shape.
 
 ```
 doc/
-├── INDEX.md                          # build order + dependency graph (start here)
-├── TEMPLATE.md                       # per-file spec template
-├── README.md                         # reading-path index
-├── 00-overview.md … 08-test-strategy.md                  # project guides
-└── sds/  memory/  sync/  diagnostic/  runtime/  network/  # per-file specs, mirror src/
+├── INDEX.md                          # unit map + dependency order (start here)
+├── TEMPLATE.md                       # unit doc template
+├── README.md                         # guide index
+├── 00-overview.md … 08-test-strategy.md          # project guides
+├── types.md  check.md                            # tier-0 unit docs
+└── error/  sync/  sds/  memory/  runtime/  diagnostic/   # unit docs, mirror src/
 
-../design-notes/                      # dated decision journal (append-only, repo root)
+../design-notes/                      # dated decision journal (repo root)
 ```
 
-The relocated per-file specs under `doc/<category>/` are still in their original
-prose; reformatting them to `TEMPLATE.md` is ongoing (see `doc/INDEX.md`). The
-`app::` runtime layer moved to `../server-uring/` and is documented there
-(`doc/10-realtime-server-architecture.md`) plus the decision records under
-`../design-notes/`.
+Unit docs follow [`doc/TEMPLATE.md`](doc/TEMPLATE.md). The `app::`
+runtime layer is documented in `server-uring`
+([`../server-uring/doc/INDEX.md`](../server-uring/doc/INDEX.md)).
 
 ---
 
 ## Status
 
-**Landed and tested** (full suite runs under ASan+UBSan; also builds on the
-gcc-12 floor preset):
+**Landed and tested.** 96 test cases in one binary. CI runs them under
+ASan + UBSan on the `g++-12` floor (Ubuntu 22.04), plain Release and TSan
+on Ubuntu 24.04, and then builds and tests `server-uring` against the
+installed engine
+([`doc/07-ci-and-reproducibility.md`](doc/07-ci-and-reproducibility.md)).
 
-- Build scaffolding — CMake, presets, deps graph, CI floor job, devcontainer,
-  `examples/hello/`.
-- Primitive layer — `sds::ring_buffer<N, Sync>`, `sds::static_vector`,
-  `sds::cstr_hash_map`, `sds::malloc_vector`, `mem::packet_pool`, `sync::`
-  atomics/mutex, `diagnostic::profiler_scope`.
-- Runtime spine — 3-role supervisor boot (main / acceptor / worker), the
-  handle/engine split, and an `io_uring` echo *transport* smoke. The spine and
-  the thread mesh (`sds::pipe` + `app/mesh.h`, `app::session_table`) migrated to
-  [`../server-uring/`](../server-uring/) with their tests; the engine keeps the
-  transport smoke and everything below the app layer.
+- Build scaffolding — CMake, presets, deps graph, install/export with a
+  `FILE_SET` header allowlist, devcontainer, `examples/hello/`.
+- Primitives — the thirteen units in [`doc/INDEX.md`](doc/INDEX.md).
+  No transport unit exists.
+- `sds::pipe` is still in this library. Only the mesh framing
+  (`../server-uring/src/mesh.h`), the session table and the role threads
+  moved to `server-uring`, on 2026-08-31.
 
-**In progress** — the room-chat data path: protocol framing, worker-side
-session storage (SoA/mmap), rooms, and the per-worker `io_uring` chat loop, ending
-at the single-SessionManager + one-WorldThread milestone in
-[`../server-uring/doc/10-realtime-server-architecture.md`](../server-uring/doc/10-realtime-server-architecture.md).
+**Not started.** The io_uring data path is planned (stage B, accepted
+2026-09-03) and not started; the last code commit to `server-uring` is
+253e88a (2026-09-01). It is `server-uring`'s work, not this library's:
+[`../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md`](../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md).

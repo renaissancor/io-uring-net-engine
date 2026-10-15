@@ -13,7 +13,7 @@
 # Sources $BUILD_DIR/deps-pins.env if present (written by cmake/deps.cmake)
 # so the FetchContent tags are recoverable from the snapshot.
 #
-# See docs/07-ci-and-reproducibility.md § 3 for the field-by-field rationale.
+# See doc/07-ci-and-reproducibility.md § 3 for the field-by-field rationale.
 
 set -euo pipefail
 

@@ -3,14 +3,16 @@
 > **Status:** landed
 > **Source:** `src/sds/cstr_hash_map.h`
 > **Namespace:** `sds`
-> **Depends:** none (`<utility>` for `std::move`/`std::pair`)
+> **Depends:** none (`<cstddef>`, `<iterator>`, `<utility>` for `std::move` / `std::pair`)
 
 ## Purpose
 
-A separate-chaining hash map with `const char*` keys, the no-STL substitute for
-`std::unordered_map<const char*, V>` where keys are stable string literals (e.g.
-profiler scope names in `.rodata`). djb2 hash, power-of-two bucket count,
-0.75 load factor.
+A separate-chaining hash map with `const char*` keys, the no-STL substitute
+for `std::unordered_map<const char*, V>` where keys are stable strings such
+as literals in `.rodata`. djb2 hash, power-of-two bucket count, 0.75 load
+factor. Its one consumer in the engine is
+[`diagnostic/profiler_scope`](../diagnostic/profiler_scope.md)
+(`stat_table`).
 
 ## API
 
@@ -20,23 +22,32 @@ namespace sds {
 template <typename V>
 class cstr_hash_map {
 public:
-    explicit cstr_hash_map(std::size_t capacity = 64);   // rounded up to power of 2
+    class iterator;          // forward; see Notes for reference / pointer
+    class const_iterator;
+
+    explicit cstr_hash_map(std::size_t capacity = 64);   // NOT noexcept; rounded up to a power of 2
     ~cstr_hash_map() noexcept;
-    // non-copyable; MOVABLE (steal-and-null)
+    cstr_hash_map(const cstr_hash_map&)            = delete;
+    cstr_hash_map& operator=(const cstr_hash_map&) = delete;
+    cstr_hash_map(cstr_hash_map&& other) noexcept;              // steals buckets; source: no buckets, capacity 0
+    cstr_hash_map& operator=(cstr_hash_map&& other) noexcept;   // clears and frees own buckets, then steals
 
-    std::size_t size() const noexcept;   bool empty() const noexcept;
-    std::size_t capacity() const noexcept;   float load_factor() const noexcept;
-    void reserve(std::size_t) noexcept;  // grow only
+    std::size_t size() const noexcept;
+    bool        empty() const noexcept;
+    float       load_factor() const noexcept;     // 0.0 when capacity is 0
+    std::size_t capacity() const noexcept;        // bucket count
+    void        reserve(std::size_t new_capacity) noexcept;   // grow only; rehashes
 
-    iterator find(const char* key) noexcept;          // end() if absent (+ const)
-    bool     contains(const char* key) const noexcept;
-    void     insert(const char* key, V value) noexcept;  // upsert
-    V&       operator[](const char* key) noexcept;       // insert-default if absent
-    void     erase(const char* key) noexcept;
-    void     clear() noexcept;
+    iterator       begin() noexcept;          iterator       end() noexcept;
+    const_iterator begin() const noexcept;    const_iterator end() const noexcept;
 
-    iterator begin() noexcept;  iterator end() noexcept;  // forward iterators (+ const)
-    // reference exposes .key()/.value() and {first, second}
+    iterator       find(const char* key) noexcept;            // end() if absent
+    const_iterator find(const char* key) const noexcept;
+    bool contains(const char* key) const noexcept;
+    void insert(const char* key, V value) noexcept;           // upsert: existing value is move-assigned
+    V&   operator[](const char* key) noexcept;                // inserts V{} if absent
+    void erase(const char* key) noexcept;                     // no-op if absent
+    void clear() noexcept;                                    // deletes every node; keeps bucket array
 };
 
 }  // namespace sds
@@ -44,51 +55,69 @@ public:
 
 ## Invariants
 
-- **Keys are borrowed, not owned.** The map stores the `const char*` pointer
-  verbatim (no copy/strdup). Every inserted key **must outlive the map** — the
-  intended keys are `.rodata` string literals. Comparison is by string content
-  (`cstr_cmp`), lookup is by djb2 hash then content compare.
-- Bucket count is always a power of two; `bucket_index = hash & (capacity-1)`.
-- Auto-rehash (2x) when `size+1 > capacity * 0.75`.
-- **Non-copyable, movable** (steals `buckets_`, nulls the source).
-- `insert` and `operator[]` **upsert**: an existing key's value is overwritten
-  (`insert`) or returned by reference (`operator[]`).
+- **Keys are borrowed, not owned.** The map stores the `const char*`
+  verbatim, with no copy. Every inserted key **must outlive its entry**.
+  Equality is by string content (`cstr_cmp`); lookup is djb2 hash, then
+  content compare along the chain.
+- Bucket count is always a power of two; `bucket = hash & (capacity - 1)`.
+- Before adding a **new** key, the table doubles when
+  `size + 1 > (size_t)(capacity * 0.75)`. Updating an existing key never
+  rehashes.
+- **Non-copyable, movable.** A moved-from map has no bucket array and
+  capacity 0; the next `insert` or `operator[]` allocates 64 buckets, so it
+  is reusable.
+- Not thread-safe.
 
 ## Errors & edge cases
 
-| Condition | Behavior |
+| Case | Behaviour |
 |---|---|
-| `find`/`contains` on absent key | `end()` / `false` |
-| `operator[]` on absent key | inserts `V{}` and returns the reference |
-| `insert` on existing key | value overwritten (move-assigned) |
-| `erase` on absent key | no-op |
-| key pointer freed while still mapped | **UB** — keys must outlive the map |
-
-Node storage uses `new`/`delete` (unlike [[malloc_vector]]); allocation failure
-throws `std::bad_alloc` (not caught here — treated as fatal by the process).
+| `find` / `contains` on an absent key | `end()` / `false` |
+| `operator[]` on an absent key | Inserts `V{}` and returns a reference to it |
+| `insert` on an existing key | Value move-assigned; size unchanged |
+| `erase` on an absent key | No-op |
+| `nullptr` key | Undefined: the hash dereferences it |
+| Key storage freed while the entry is live | Undefined |
+| `new` fails in the constructor | Throws `std::bad_alloc` to the caller (the constructor is not `noexcept`) |
+| `new` fails in `insert`, `operator[]`, `reserve` or a rehash | `std::terminate`: these are `noexcept`, so `bad_alloc` cannot leave them |
+| Any rehash (`reserve`, or growth in `insert` / `operator[]`) | Every iterator is invalidated; references to values stay valid (nodes are not moved) |
+| `erase` | Invalidates iterators to the erased entry only |
 
 ## Notes
 
-- Iterator is forward-only; `reference` is a lightweight `{const char* first;
-  V& second;}` with `.key()`/`.value()` accessors so both `it->second` and
-  `it.value()` read.
-- `next_power_of_two` rounds the requested capacity up at construction and on
-  `reserve`.
+- Nodes and the bucket array come from `new` / `delete`, unlike
+  [`malloc_vector`](malloc_vector.md). Code reachable from `operator new`
+  must not use this map.
+- Iteration order is bucket order, then chain order; it is unspecified to
+  callers and changes on rehash.
+- `iterator::reference` is a proxy `{const char* first; V& second;}` with
+  `key()` / `value()` accessors, and `iterator::pointer` wraps one so that
+  `it->first`, `it->second` and `it->value()` all work. `iterator` also has
+  `key()` and `value()` directly. `value_type` is
+  `std::pair<const char*, V>`, but `*it` is the proxy, not a pair.
+- `cstr_hash_map(0)` and `cstr_hash_map(1)` both give one bucket.
 
 ## Test plan
 
-`tests/sds/cstr_hash_map_test.cpp`: insert/find/contains; `operator[]`
-insert-default + upsert; erase; collision chaining; auto-rehash across the load
-factor; iteration visits every entry; move ctor/assign.
+`tests/sds/cstr_hash_map_test.cpp`:
 
-## Done when
+- "cstr_hash_map: construct empty".
+- "cstr_hash_map: insert and find literal keys".
+- "cstr_hash_map: insert updates existing key".
+- "cstr_hash_map: operator[] inserts default value and returns reference".
+- "cstr_hash_map: erase removes only the selected key".
+- "cstr_hash_map: clear removes all elements and keeps table reusable".
+- "cstr_hash_map: rehash preserves existing values": eight keys into two
+  buckets; checks `capacity() > 2`, not the exact threshold.
+- "cstr_hash_map: collision chain stores both values".
+- "cstr_hash_map: content comparison finds equivalent nonliteral key".
+- "cstr_hash_map: const lookup and iteration".
+- "cstr_hash_map: iterators expose entry-like access".
+- "cstr_hash_map: move transfers ownership": move construction, reuse of
+  the moved-from map, move assignment.
+- "cstr_hash_map: randomized operations match unordered_map oracle": 5 000
+  random `insert` / `operator[]` / `erase` / `find` steps over 128 keys,
+  then a full iteration against the oracle.
 
-- [x] Builds on `default` and `floor` presets
-- [x] Tests pass under ASan+UBSan (no node leaks: dtor/clear delete chains)
-- [x] This spec matches the built API
-
-## Rationale
-
-- Intended for profiler scope tables keyed by literal names — see [[profiler_scope]].
-- Borrowed-key contract is the key design decision; documented so no caller
-  passes a transient buffer.
+Not tested: `reserve`; `load_factor`; the exact rehash threshold; any
+allocation failure.

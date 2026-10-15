@@ -1,8 +1,9 @@
 # 02 — Build and toolchain
 
 What this project builds *against*: language standard, kernel
-requirements, dependency floors, and repository layout. Pure design
-statements; no install commands or CMake configuration here.
+requirements, dependency floors, and repository layout. This file
+owns the toolchain and kernel floors; other guides link here for them.
+No install commands or CMake configuration here.
 
 For the *how* that pairs with this *what*:
 
@@ -10,9 +11,9 @@ For the *how* that pairs with this *what*:
   presets, `cmake/deps.cmake` resolution pattern.
 - **`06-system-setup.md`** — distro-specific install runbook, smoke
   tests, kernel sanity check.
-- **`07-ci-and-reproducibility.md`** — CI matrix, floor job,
+- **`07-ci-and-reproducibility.md`** — what CI runs,
   Dockerfile / devcontainer / `version-snapshot.txt`.
-- **`08-test-strategy.md`** — test pyramid, sanitizer policy.
+- **`08-test-strategy.md`** — what is tested, sanitizer policy.
 
 ---
 
@@ -20,9 +21,11 @@ For the *how* that pairs with this *what*:
 
 - **Language: C++20. Locked.** No C++23 features in the public
   surface. CMake: `target_compile_features(iouring_net PUBLIC
-  cxx_std_20)`.
-- Used from C++20: `<concepts>`, `<ranges>`, `std::jthread`,
-  `std::stop_token`, `<bit>`, designated initializers.
+  cxx_std_20)` (`CMakeLists.txt:32`).
+- The code uses no C++20 library facility by name today: no
+  `<concepts>`, `<ranges>`, `<bit>` or `std::span` in `src/`.
+  `std::jthread` and `std::stop_token` are banned by
+  [`04-coding-style.md`](04-coding-style.md); threads are `lnx::thread`.
 - **Formatting and `expected` are not used from libstdc++.** Both
   depend on stdlib versions newer than the gcc-12 floor:
   - `<format>` is incomplete in libstdc++-12 (compile-time string
@@ -31,38 +34,39 @@ For the *how* that pairs with this *what*:
   - The project standardizes on `{fmt}` for all formatted output and
     `tl::expected` for the `expected<T, E>` API, regardless of which
     stdlib version a contributor's compiler ships with.
-- **Polyfills (vendored or apt):**
+- **Polyfills:**
   - `tl::expected` — [`https://github.com/TartanLlama/expected`](https://github.com/TartanLlama/expected)
-    (Sy Brand, header-only). Vendored via `FetchContent`. Re-exported
-    as the project `expected` alias used in the wiki specs and source.
+    (Sy Brand, header-only), tag `v1.1.0`. Always fetched by
+    `FetchContent` in `cmake/deps.cmake:91-97`; no distro package is
+    tried. Re-exported as the project `expected` alias in
+    `src/error/expected.h`.
   - `{fmt}` — [`https://github.com/fmtlib/fmt`](https://github.com/fmtlib/fmt)
     (Victor Zverovich; the library `std::format` was modeled after).
-    Floor is **fmt 10+** (for `fmt::println`, added in 10.0). **No
-    distro currently ships fmt 10 in stable apt** — Ubuntu 24.04 has
-    9.1, Debian 12 has 9.1, RHEL 9 has 9.1, Fedora 39+ is the
-    exception. `find_package(fmt 10 CONFIG)` falls through to
-    `FetchContent` everywhere except Fedora 39+; this is by design
-    (see `05-cmake.md`). Use `fmt::format`, `fmt::print`,
-    `fmt::println` everywhere — never `std::format` or `std::print`.
+    Floor is **fmt 10+** (for `fmt::println`, added in 10.0). Ubuntu
+    24.04, Debian 12 and RHEL 9 ship 9.1; Fedora 39+ ships 10.
+    `find_package(fmt 10 CONFIG QUIET)` falls through to
+    `FetchContent` (tag `10.2.1`) where the distro is below floor
+    (see [`05-cmake.md`](05-cmake.md)). Use `fmt::format`,
+    `fmt::print`, `fmt::println`. Never `std::format` or `std::print`.
 - **Why C++20 over C++23:** broader compiler/distro reach (Ubuntu
-  22.04, Debian 12, RHEL 9, Fedora 36+ all build), no dependence on
-  bleeding-edge stdlib features, and matches industry-baseline
-  production C++ in 2026. The two C++23 APIs the design names are
-  trivially polyfilled and the call sites don't change.
-- Build: CMake **3.25+** (for `FILE_SET HEADERS`, `--workflow`).
-- **Compiler floor:**
-  - `g++ 12+` — sets the floor. Earlier libstdc++ versions lack a
-    stable `std::jthread` / `std::stop_token`.
-  - `clang++ 14+` paired with **libstdc++-12+** *or* **libc++-18+**.
-    libc++ earlier than 18 lacks `std::jthread`.
-- **Compiler ceiling: none.** g++-14 and clang-18 (current noble
-  defaults) are tested. Newer toolchains are expected to work.
+  22.04, Debian 12, RHEL 9, Fedora 36+), no dependence on
+  bleeding-edge stdlib features. The two C++23 APIs the design names
+  are polyfilled and the call sites don't change.
+- Build: CMake **3.25+** (`CMakeLists.txt:1`, `CMakePresets.json`).
+  `FILE_SET HEADERS` needs 3.23.
+- **Compiler floor: g++-12.** This is the compiler the CI `engine-floor`
+  job builds with (`CMakePresets.json` preset `floor`, Ubuntu 22.04).
+- **Other compilers.** The two Ubuntu 24.04 CI jobs use the runner's
+  default `c++`; `ci.yml` does not pin it, so its version is
+  unverified. No CI job builds with clang. `clang++` 14+ with
+  libstdc++-12+ is expected to work and is not tested. Newer
+  toolchains are expected to work.
 
 ---
 
 ## Kernel requirements
 
-| Feature                                  | Kernel | Detect via                                  | Used by                          |
+| Feature                                  | Kernel | Detect via                                  | Planned user (none built)        |
 |------------------------------------------|--------|---------------------------------------------|----------------------------------|
 | Basic `io_uring` correctness             | 5.10+  | `io_uring_queue_init` returns ≥ 0           | everything                       |
 | `io_uring_register_buffers` (fixed bufs) | 5.7+   | `io_uring_register_buffers()` returns ≥ 0   | reactor recv/send fast path      |
@@ -75,10 +79,26 @@ For the *how* that pairs with this *what*:
 | `IORING_OP_MSG_RING`                     | 5.18+  | `io_uring_get_probe()` opcode bit           | cross-thread wakeup              |
 | `io_uring_prep_cancel_all`               | 6.0+   | `io_uring_get_probe()` opcode bit           | shutdown fast path (optional)    |
 
-**Recommended baseline:** kernel **5.19+** (covers everything except
-`IORING_RECV_MULTISHOT`, which is opt-in). Refuse to run below this.
+**Kernel floors.** There are two, for two different things:
 
-### Three-layer feature detection
+- **Engine primitives: 5.19.** This is what `scripts/kernel-probe.sh`
+  checks (`MIN_KERNEL_MAJOR=5`, `MIN_KERNEL_MINOR=19`). The script
+  reports `NOT SATISFIED` below it. Nothing refuses to run: the
+  primitives themselves make no io_uring call, and CI does not run the
+  probe.
+- **`server-uring` data path: 6.0 minimum, 6.6 tested.** The planned
+  stage B data path uses multishot recv and a provided-buffer ring
+  (`IORING_RECV_MULTISHOT`, 6.0+), per
+  [`../../design-notes/2026-08-21-phase2-architecture-pass.md`](../../design-notes/2026-08-21-phase2-architecture-pass.md)
+  and
+  [`../../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md`](../../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md).
+  The tested box runs 6.6. The data path is not built.
+
+The table below lists what each feature needs; no code in the repo uses
+any of them except basic `io_uring_queue_init`, `IORING_OP_ACCEPT`,
+`IORING_OP_RECV` and `IORING_OP_SEND` in the echo smoke test.
+
+### Three-layer feature detection (planned, not built)
 
 `IORING_FEAT_*` bits alone are **not sufficient** to verify the
 features this project uses. They cover io_uring infrastructure
@@ -97,8 +117,8 @@ per-op flag support. The startup probe must run all three of:
    with the flag against a non-blocking fixture and check whether
    the CQE returns `-EINVAL` / `-EOPNOTSUPP`.
 
-The runtime cache is built once at reactor startup and consulted on
-the hot path with no further syscalls.
+The plan is to build the result cache once at startup and consult it on
+the hot path with no further syscalls. No such probe or cache exists.
 
 ### `scripts/kernel-probe.sh` — current and target shape
 
@@ -112,11 +132,11 @@ policy/runtime blocks are reported as `DEGRADED` by default, and
 probing; no trial-submit. Sufficient as a contributor sanity check on
 a fresh box.
 
-**Target shape (lands with reactor code):** the same header, plus a
+**Planned, not built:** the same header, plus a
 C-level probe that calls `io_uring_queue_init_params`,
 `io_uring_get_probe`, and submits trial SQEs for the per-op flags.
-Below is what the *target* output looks like — current output is a
-strict subset of this.
+Below is what the planned output looks like. Current output is a
+subset of this.
 
 ```
 $ scripts/kernel-probe.sh
@@ -161,109 +181,119 @@ belongs on bare metal or a cloud VM (EC2 `c7i`, GCP `c3`).
 
 ## Dependencies
 
-Hard:
+All floors and tags are set in `cmake/deps.cmake:15-21`; that file is
+the single owner of the numbers below.
 
-| Dep        | Min version | Source                                                       |
-|------------|-------------|--------------------------------------------------------------|
-| `liburing` | 2.5         | distro package, or `FetchContent` (see `05-cmake.md`)        |
-| `pthreads` | system      | linked via `find_package(Threads REQUIRED)` + `Threads::Threads` (this guarantees `-pthread` on both compile and link) |
+| Dep | Floor | Tag fetched below floor | Resolution |
+|---|---|---|---|
+| `liburing` | 2.5 | `liburing-2.5` | `pkg-config`, else `ExternalProject` autotools build |
+| `{fmt}` | 10 | `10.2.1` | `find_package(fmt 10 CONFIG)`, else `FetchContent` |
+| `Catch2` (tests) | 3.4.0 | `v3.4.0` | `find_package(Catch2 3.4.0 CONFIG)`, else `FetchContent` |
+| `tl::expected` | none | `v1.1.0` | always `FetchContent` |
+| `pthreads` | system | — | `find_package(Threads REQUIRED)` → `Threads::Threads` (`-pthread` on compile and link) |
 
-Soft (testing / dev):
+Developer tools installed by `scripts/setup.sh` but **not run by CI**:
 
-| Dep        | Why                                                 |
-|------------|-----------------------------------------------------|
-| `Catch2 v3`| unit tests                                          |
-| `nanobench`| micro-benchmarks (memory pool, ring buffer)         |
-| `clang-tidy` | static analysis in CI                             |
-| `clang-format` | formatting                                       |
-| `cppcheck` | secondary static analysis                            |
+| Tool | Config in tree | State |
+|---|---|---|
+| `clang-tidy` | `.clang-tidy` | not run anywhere; see [`04-coding-style.md`](04-coding-style.md) § "Naming" for where its naming options disagree with the rule |
+| `clang-format` | `.clang-format` | not enforced |
+| `cppcheck` | none | not run |
+| `valgrind`, `gdb` | none | manual triage |
 
-No header-only deps from upstream. No `vcpkg`, no `conan` —
-`find_package` or `FetchContent` only. The point of the project is
-to demonstrate Linux systems programming, not a build orchestrator.
+There is no benchmark directory and no `nanobench` dependency.
+
+One header-only dependency, `tl::expected`, comes from upstream. No
+`vcpkg`, no `conan`: `find_package` or `FetchContent` only. The point of
+the project is to demonstrate Linux systems programming, not a build
+orchestrator.
 
 ---
 
 ## Repository layout
 
+The tree as built (`find engine-uring -type f`, 2026-10-15), without the
+per-unit docs, which [`INDEX.md`](INDEX.md) lists:
+
 ```
 engine-uring/
-├── CMakeLists.txt
+├── CMakeLists.txt             library target, FILE_SET allowlist, install/export
+├── CMakePresets.json          default, tsan, release, floor
+├── Makefile                   thin wrapper over the presets
 ├── cmake/
 │   ├── compiler-warnings.cmake
-│   ├── deps.cmake                  ← single canonical dep list
-│   └── deps-pins.env.in            ← configure_file → build/deps-pins.env
-├── src/                   headers and sources together; no separate include/
-│   ├── data_structure/    ring_buffer, serial_buffer, cstr_hash_map,
-│   │                      indexed_heap, malloc_vector
-│   ├── memory/            memory_pool, object_pool, leak_tracker,
-│   │                      guard_overflow
-│   ├── sync/              atomic, mutex, shared_mutex, lock_free_stack
-│   ├── diagnostic/        logger, deadlock_profiler, profiler
-│   ├── runtime/           task, reactor, job_queue, thread_context
-│   ├── network/           listener, service, session, session_handle,
-│   │                      packet_framing  (packet_handler deferred — product-side)
-│   └── error/             expected (alias header re-exporting tl::expected)
-├── tests/                 mirrors src/ category layout
-│   ├── data_structure/  memory/  sync/  diagnostic/  runtime/  network/
-│   └── integration/       cross-subsystem (multi-process loopback,
-│                          wire-format parity)
-├── examples/
-│   └── echo_server/
-├── benchmarks/            nanobench micro-benchmarks; run on demand
-├── doc/                  library-wide documentation
-│   ├── 00-overview.md
-│   ├── 01-windows-to-linux-mapping.md
-│   ├── 02-build-and-toolchain.md   (this file — design-only)
-│   ├── 04-coding-style.md
-│   ├── 05-cmake.md
-│   ├── 06-system-setup.md
-│   ├── 07-ci-and-reproducibility.md
-│   └── 08-test-strategy.md
-├── doc/                  per-source-file design docs (mirror of src/)
-│   └── data_structure/  memory/  sync/  diagnostic/  runtime/  network/
-├── .devcontainer/
-│   ├── Dockerfile          ← see 07-ci-and-reproducibility.md
-│   └── devcontainer.json
-├── .github/workflows/
-│   └── floor.yml           ← Ubuntu 22.04 + g++-12 floor job
-└── scripts/
-    ├── setup.sh            ← distro-aware one-shot install
-    ├── kernel-probe.sh     ← bash sanity probe; full C-level probe lands with reactor
-    ├── emit-snapshot.sh    ← emits build/version-snapshot.txt
-    └── lint.sh
+│   ├── deps.cmake             single canonical dep list
+│   ├── deps-pins.env.in       configure_file → build/<preset>/deps-pins.env
+│   └── iouring_netConfig.cmake.in
+├── src/                       headers and sources together; no include/
+│   ├── types.h  check.h  _placeholder.cpp
+│   ├── error/        expected.h
+│   ├── sync/         atomic.h  mutex.h
+│   ├── sds/          ring_buffer.h  pipe.h  static_vector.h
+│   │                 malloc_vector.h  cstr_hash_map.h
+│   ├── memory/       packet_pool.h  packet_pool.cpp
+│   ├── runtime/      thread.h
+│   └── diagnostic/   profiler_scope.h  profiler_scope.cpp
+├── tests/                     one executable, iouring_net-test
+│   ├── smoke_test.cpp
+│   ├── sync/  sds/  memory/  runtime/  diagnostic/   one *_test.cpp per tested unit
+│   └── net/          echo_smoke_test.cpp   (the only io_uring code here)
+├── examples/hello/            smallest consumer of iouring_net::iouring_net
+├── doc/                       guides 00–08, INDEX, TEMPLATE, README, and
+│                              one doc per unit mirroring src/
+├── scripts/
+│   ├── setup.sh               distro-aware one-shot install
+│   ├── kernel-probe.sh        bash probe; enforces the 5.19 kernel floor
+│   └── emit-snapshot.sh       writes version-snapshot.txt
+├── .devcontainer/             Dockerfile + devcontainer.json
+├── .github/workflows/floor.yml   inert (see 07)
+└── .clang-format  .clang-tidy  .clangd  .editorconfig  .gitignore
 ```
 
+`.github/workflows/floor.yml` does not run. GitHub reads workflows only
+from the repository root, so the floor job now lives in the root
+`.github/workflows/ci.yml` as `engine-floor` (`ci.yml:9-13`). See
+[`07-ci-and-reproducibility.md`](07-ci-and-reproducibility.md).
+
 Headers and sources sit together under `src/<category>/`. There is no
-separate `include/` directory. Inside the project, `#include` paths
-are relative to `src/`:
+separate `include/` directory. The target adds `src/` to its include
+path (`CMakeLists.txt:59-61`), so in-tree code includes by path from
+`src/`:
 
 ```cpp
-#include "data_structure/ring_buffer.h"
+#include "sds/ring_buffer.h"
 #include "sync/mutex.h"
 ```
 
-**Install layout.** CMake copies `src/**/*.h` to
-`<prefix>/include/iouring_net/`, preserving relative paths. External
-consumers write `#include <iouring_net/data_structure/ring_buffer.h>`.
+Three headers still include their neighbours by relative path
+(`sds/ring_buffer.h`, `sds/pipe.h`, `sds/static_vector.h`). The rule is
+in [`04-coding-style.md`](04-coding-style.md) § "Include paths".
+
+**Install layout.** Only the headers listed in the `FILE_SET`
+allowlist (`CMakeLists.txt:40-58`) are installed, to
+`<prefix>/include/iouring_net/<category>/<name>.h`. The installed
+target puts `<prefix>/include/iouring_net` on the consumer's include
+path, so consumers write the same `"sds/ring_buffer.h"` form with no
+`iouring_net/` prefix, as `server-uring` does. Details are in
+[`05-cmake.md`](05-cmake.md) § "Install layout".
 
 **Folder vs. namespace.** Folders organize source files by *function*
-(`data_structure/`, `sync/`, etc.), not by namespace. Most code lives
-in the global namespace; `lnx::` is reserved for raw POSIX/Linux API
-wrappers; per-subsystem namespaces are introduced only where a
-subsystem groups multiple related types around a `manager` singleton.
-See `04-coding-style.md` for the full rules.
+(`sds/`, `sync/`, and so on), not by namespace. `lnx::` holds the
+POSIX/Linux and compiler-builtin wrappers, `sds::` the data structures,
+`mem::` the packet pool, `profiler::` the profiler. The scalar aliases,
+the `expected` aliases and the `LNX_*` macros are at global scope. See
+[`04-coding-style.md`](04-coding-style.md) for the full rules.
 
 ---
 
 ## Open build questions
 
 1. **Single TU vs. per-class TU.** The reference repos use header-only
-   with `#pragma once` and few `.cpp` files. For this project, lean
-   toward `.cpp` per non-template class to keep build times sane and
-   ABI surface visible.
-2. **Static vs. shared default.** Default to static. A shared variant
-   can be added later if a consumer needs it.
+   with `#pragma once` and few `.cpp` files. Today two units have a
+   `.cpp` (`packet_pool`, `profiler_scope`); the rest are header-only.
+2. **Static vs. shared default.** The library is static
+   (`add_library(iouring_net STATIC ...)`). A shared variant can be
+   added later if a consumer needs it.
 3. **Module support (C++20 modules).** Skipped for v1. Toolchain
    support is uneven (clang's `import std` lands in different versions
    per distro). Revisit when GCC 14 and Clang 17 are baseline.
