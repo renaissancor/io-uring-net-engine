@@ -1,0 +1,51 @@
+# Backticked paths in living docs that are allowed not to resolve.
+# One fnmatch pattern per line, matched against the token (leading ./ and ../
+# stripped) and against its basename. A pattern ending in / matches any path
+# under a directory of that name.
+
+# Generated or build output
+build/
+prefix
+prefix/
+version-snapshot.txt
+loadgen
+lib/libiouring_net.a
+include/
+# installed include root: <prefix>/include/iouring_net/
+iouring_net/
+# Created by stage B (design-notes/2026-09-03-stage-b-the-io-uring-data-path.md)
+common/
+# CMake package files written by `cmake --install` into <prefix>/lib/cmake/
+iouring_netTargets.cmake
+iouring_netConfig.cmake
+iouring_netConfigVersion.cmake
+# Catch2's FetchContent checkout, appended to CMAKE_MODULE_PATH (doc/05-cmake.md)
+extras/
+# Directories the guides name only to say they do not exist (doc/06, doc/08)
+benchmarks/
+tests/integration/
+# Include-directive spellings quoted as examples (doc/04-coding-style.md § Include paths)
+types.h
+check.h
+atomic.h
+# Named on purpose as files or directories that do not exist
+03-second-pass-findings.md
+decisions/
+discussions/
+scope_profiler.h
+# Naming examples and Windows reference-repo files (engine-uring/doc/04-coding-style.md)
+snake_case.h
+memory_pool.cpp
+RingBuffer.h
+SerialBuffer.h
+
+# cite <file> <citation text>: a § citation that quotes how OTHER documents cite
+# (meta-text), not a claim about a section of a named target.
+cite result-notes/README.md § "Baseline: single-threaded
+cite result-notes/README.md § "One process cannot verify itself"
+cite result-notes/README.md § "Where the time goes"
+cite result-notes/README.md § "Caveats"
+
+# term <retired word> <regex>: the word is allowed on lines matching regex, for
+# generic words in the doc/10 § 3a column used in their other sense.
+term inbox MPSC|Vyukov|peer/db/supervisor

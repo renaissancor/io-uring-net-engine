@@ -117,3 +117,16 @@ jobs:
         run: make -C server-epoll
       - name: Build client-bench
         run: make -C client-bench
+
+  # Documentation gate: links, anchors, repo paths, section citations, one doc
+  # per source unit, the headline-number registry and retired terms, then the
+  # design-notes status journal. Living docs fail the job; dated notes and the
+  # imported sets are reported only. See scripts/doccheck.py.
+  docs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check documentation
+        run: python3 -I scripts/doccheck.py
+      - name: Check design-notes status journal
+        run: python3 -I design-notes/check_status.py

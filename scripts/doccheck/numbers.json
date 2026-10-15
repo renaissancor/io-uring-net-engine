@@ -1,0 +1,90 @@
+{
+  "_doc": "Headline numbers quoted in more than one place. value: canonical; owner: the file that establishes it; regex: finds a quote of it (first non-empty group is the quoted value); owner_regex: optional, the value read back out of the owner so the registry cannot drift from it; line_filter/line_exclude: the line must / must not match; derived:tests:<component> counts TEST_CASE in <component>/tests. banned entries fail on any match in a living table row unless allow_if matches the row.",
+  "facts": [
+    {
+      "key": "epoll byte-bound ceiling (GB/s)",
+      "value": "1.78",
+      "owner": "result-notes/2026-09-01-where-the-epoll-server-saturates.md",
+      "regex": "(?:byte-bound|ceiling)[^|\\n]{0,40}?≈?\\s*(\\d+\\.\\d+)\\s*GB/s"
+    },
+    {
+      "key": "engine-uring test count",
+      "value": "derived:tests:engine-uring",
+      "owner": "engine-uring/tests",
+      "regex": "(\\d+) tests\\b",
+      "line_filter": "engine-uring",
+      "line_exclude": "server-uring"
+    },
+    {
+      "key": "server-uring test count",
+      "value": "derived:tests:server-uring",
+      "owner": "server-uring/tests",
+      "regex": "(\\d+) tests\\b",
+      "line_filter": "server-uring",
+      "line_exclude": "engine-uring"
+    },
+    {
+      "key": "fan-out drift band (%)",
+      "value": "5",
+      "owner": "client-bench/src/traffic.cpp",
+      "owner_regex": "fanout > want \\* 1\\.0(\\d)",
+      "regex": "fan-out drift\\*{0,2} past ±(\\d+)\\s?%"
+    },
+    {
+      "key": "connection-loss gate (%)",
+      "value": "0.5",
+      "owner": "client-bench/src/traffic.cpp",
+      "regex": "connection loss\\*{0,2} past (\\d+(?:\\.\\d+)?)\\s?%"
+    },
+    {
+      "key": "kernel baseline, engine primitives",
+      "value": "5.19",
+      "owner": "engine-uring/scripts/kernel-probe.sh",
+      "owner_regex": "project's (\\d\\.\\d+)\\+ baseline",
+      "regex": "kernel\\s*\\**(\\d\\.\\d+)\\+?\\**\\s*(?:baseline|recommended)|baseline:?\\**\\s*kernel\\s*\\**(\\d\\.\\d+)|kernel floor[^.\\n]{0,20}?(\\d\\.\\d+)|uname -r.*expect (\\d\\.\\d+)",
+      "line_filter": "primitiv|probe|engine|baseline",
+      "line_exclude": "data path|server-uring|stage B|multishot|provided buffer"
+    },
+    {
+      "key": "kernel floor, server-uring data path (stage B)",
+      "value": "6.0",
+      "owner": "design-notes/2026-08-21-phase2-architecture-pass.md",
+      "owner_regex": "raise the kernel floor to \\*\\*(\\d\\.\\d+)",
+      "regex": "kernel\\s*\\**(\\d\\.\\d+)\\+?\\**\\s*(?:baseline|recommended)|baseline:?\\**\\s*kernel\\s*\\**(\\d\\.\\d+)|kernel floor[^.\\n]{0,20}?(\\d\\.\\d+)|uname -r.*expect (\\d\\.\\d+)",
+      "line_filter": "data path|server-uring|stage B|multishot|provided buffer|product",
+      "line_exclude": "primitiv|probe"
+    },
+    {
+      "key": "liburing floor",
+      "value": "2.5",
+      "owner": "engine-uring/cmake/deps.cmake",
+      "owner_regex": "LIBURING_TAG\\s+\"liburing-(\\d\\.\\d+)\"",
+      "regex": "liburing(?:-dev)?`?\\s*(?:>=|≥|floor \\(`)\\s*(\\d\\.\\d+)"
+    },
+    {
+      "key": "CMake floor",
+      "value": "3.25",
+      "owner": "engine-uring/CMakeLists.txt",
+      "owner_regex": "cmake_minimum_required\\(VERSION (3\\.\\d+)\\)",
+      "regex": "CMake\\s*(?:\\*\\*|floor:?\\*\\*\\s*|>=|≥)\\s*(3\\.\\d+)"
+    }
+  ],
+  "banned": [
+    {
+      "key": "withdrawn 2M deliveries/s ceiling",
+      "owner": "result-notes/2026-08-30-what-limits-the-server.md",
+      "regex": "\\|\\s*\\**ceiling\\**\\s*\\|.*\\b2M deliveries/s"
+    },
+    {
+      "key": "stale '17 tests' count",
+      "owner": "server-uring/tests",
+      "regex": "\\b17 tests\\b"
+    },
+    {
+      "key": "13.4M fitted ceiling as a live claim",
+      "owner": "result-notes/2026-09-02-stl-to-sds-the-measured-delta.md",
+      "regex": "13\\.4\\s?M",
+      "allow_if": "fitted|was high|withdrawn|extrapolat|correct"
+    }
+  ]
+}
