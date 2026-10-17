@@ -306,3 +306,31 @@ Every cell value below is from
   0.3–0.5 µs with failure above 0.7 µs, and the total at 0.6–1.0 µs per
   input, 6–9 % at 3,000
   ([`../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md`](../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md)).
+
+## Corrections (2026-10-17)
+
+The grid was re-run on 2026-10-17 to check that these rows still hold as
+the control before stage B is measured against them. It used the same
+`server-epoll/server` and `loadgen` binaries, built 2026-09-03; the source
+changes since then are comments only. It used `ticksweep.py` at `89c4d5f`
+with `--mode coalesce --only-w64`, two passes. Raw per-cell summary:
+[`data/2026-10-17-ticksweep-stage-c-recheck.csv`](data/2026-10-17-ticksweep-stage-c-recheck.csv).
+
+- **The shape reproduces.** All 32 cells have the same verdict: VOID at
+  10,000 × `L` = 30 and 100, OK everywhere else. Overruns start at the same
+  cells (300 × 100, 1,000 × 30, 3,000 × 10). The 10k output burst is still
+  there: flush p50 19.5–20.5 ms, which matches pass 1 (18.8). Pass 2's
+  10.9 ms was the outlier. Where logic dominates the tick, the tick phase,
+  latency and overruns agree within a few percent.
+- **The I/O phases are faster on the box now.** Drain and flush p50 are
+  5–15 % lower in most cells. Server CPU at 3,000 × 0 is 35–38 %, against
+  the 49 % in § 1 and in the index line. At 1,000 × 0 it is 15–16 %,
+  against 17–24 %. At 1,000 × 30 the overruns fell from 1.5–2.0 % to 0 and
+  p99 from 107–115 to 71–86 ms. The cause is not known. Candidates are a
+  WSL or host update, or the host's thermal state. Within one session the
+  two passes agree within a few percent, except in the saturated 10k rows.
+- **Consequence for stage B.** The absolute numbers in this note are not a
+  fixed baseline. The 3,000-row CPU moved by more than the ±15 % noise floor
+  of the measurement rules in six weeks. Stage B is measured against
+  `server-epoll` run in the same session, alternating per cell. It is not
+  measured against this CSV. This note's verdicts (P4–P7) stand.
