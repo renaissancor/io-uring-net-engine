@@ -172,8 +172,8 @@ plus period counts as an overrun and the deadline is reset from now rather
 than caught up, so the drain is never starved by back-to-back ticks. The
 header is meant to be shared unchanged with every server that joins the
 comparison, which is why it uses no STL and no engine headers. Today only
-`server.cpp` includes it; stage B § 5 moves it to `common/` for the io_uring
-server, and that move is not done. See [`doc/tick_logic.md`](doc/tick_logic.md).
+`server.cpp` includes it; stage B § 5 copies it unchanged into the io_uring
+server, and that is not done yet. Change both copies or neither. See [`doc/tick_logic.md`](doc/tick_logic.md).
 `client-bench/tools/ticksweep.py` runs the stage A grid.
 
 ### The result worth carrying forward

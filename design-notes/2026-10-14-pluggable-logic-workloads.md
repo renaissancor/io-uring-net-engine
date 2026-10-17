@@ -1,6 +1,6 @@
 ---
 status: proposed
-note: answers "what simulation does the tick run?" with a workload seam behind the tick hooks. Spin stays the cost-surface baseline; open-source and hand-written game parts (AOI, obstacle-heavy pathfinding, physics) plug in as proxy workloads that validate it. The seam lands with stage B's move of tick_logic.h to common/; the workloads come after stage B. Predictions P19–P21. 2026-05-19 Part 5.5 names pathfinding, AOI and AI/FSM as the expensive sub-steps, not physics. The kybernete path at :41 is unverified on this machine
+note: answers "what simulation does the tick run?" with a workload seam behind the tick hooks. Spin stays the cost-surface baseline; open-source and hand-written game parts (AOI, obstacle-heavy pathfinding, physics) plug in as proxy workloads that validate it. The seam lands in tick_logic.h, copied unchanged into both servers; the workloads come after stage B. Predictions P19–P21. 2026-05-19 Part 5.5 names pathfinding, AOI and AI/FSM as the expensive sub-steps, not physics. The kybernete path at :41 is unverified on this machine
 ---
 # 2026-10-14 — Pluggable logic workloads: what the tick runs, and how a game plugs in
 
@@ -70,8 +70,9 @@ struct workload {
 - **A plain table of function pointers, not a virtual interface.** It is one
   indirect call per hook per tick, and a library's C++ never leaks into the
   server's translation units.
-- **It lives in `common/`** with `tick_logic.h`, the byte-identity rule of
-  2026-09-02 § 7.2. Both servers link the same workload objects.
+- **It lives beside `tick_logic.h`**, the byte-identity rule of 2026-09-02
+  § 7.2. Both servers carry identical copies; once workloads load libraries,
+  they move to their own directory named for what it holds.
 - **This is also the engine's plug point for a game.** A game that uses this
   engine supplies its own `workload`, in the same slot, called at the same
   moments. That fits the repository's stated purpose, "an engine a game
@@ -162,7 +163,7 @@ vendoring.
 
 ## 6. Order
 
-1. **During stage B, step 1.** When `tick_logic.h` moves to `common/`, the
+1. **During stage B, step 1.** When `tick_logic.h` is copied into server-uring, the
    `workload` table lands with `spin` as its only entry. Behaviour is
    identical, and the stage A/C numbers stay valid as the `spin` rows.
 2. **After stage B's result note:** `path` (hand-written A*), then `aoi`.
@@ -195,7 +196,7 @@ vendoring.
   and [`../result-notes/2026-09-03-the-tick-budget-stage-a.md`](../result-notes/2026-09-03-the-tick-budget-stage-a.md)
   — P1, the working set does not couple into the I/O term. P19 extends it.
 - [`2026-09-03-stage-b-the-io-uring-data-path.md`](2026-09-03-stage-b-the-io-uring-data-path.md)
-  § 1 (protocol parity), § 5 (`tick_logic.h` to `common/`), § 7 step 1,
+  § 1 (protocol parity), § 5 (`tick_logic.h` copied unchanged), § 7 step 1,
   where the seam lands.
 - [`2026-05-19-server-architecture.md`](2026-05-19-server-architecture.md)
   Part 5.5, the heavy sub-steps these workloads stand in for.

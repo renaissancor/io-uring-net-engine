@@ -13,8 +13,6 @@ lib/libiouring_net.a
 include/
 # installed include root: <prefix>/include/iouring_net/
 iouring_net/
-# Created by stage B (design-notes/2026-09-03-stage-b-the-io-uring-data-path.md)
-common/
 # CMake package files written by `cmake --install` into <prefix>/lib/cmake/
 iouring_netTargets.cmake
 iouring_netConfig.cmake

@@ -92,9 +92,10 @@ ring is a later refinement; accept is not on the path being measured.
 
 ## 5. The tick and the instrument
 
-`tick_logic.h` moves from `server-epoll/` to `common/` at the repository
-root and both servers include it from there — the byte-identity rule of
-`2026-09-02` § 7.2 as a file location rather than a promise. The worker's
+`tick_logic.h` is copied unchanged from `server-epoll/` into
+`server-uring/src/` — the byte-identity rule of `2026-09-02` § 7.2, kept by
+`cmp` of the two copies. If the logic grows into libraries, it moves to its
+own directory named for what it holds. The worker's
 loop calls the same hooks in the same order: `timeout_ns()` before the
 wait, `drain_begin/end` around CQE processing, `maybe_tick(flush_rooms)`,
 `flush_begin/end` around the submit of the tick's sends. "Wakes" counts
@@ -145,7 +146,8 @@ From the stage C constants and the hypothesis' per-completion range, at
 
 ## 7. Order of work
 
-1. `common/tick_logic.h` (move; `server-epoll` Makefile points at it).
+1. Copy `server-epoll/tick_logic.h` to `server-uring/src/tick_logic.h`,
+   unchanged.
 2. Acceptor: listen, accept, mint, `adopt_session`, eventfd wake.
 3. Worker: ring init, provided buffer ring, adopt → session slot →
    multishot recv; CQE loop; framing and the study handlers; sends.
@@ -164,7 +166,7 @@ From the stage C constants and the hypothesis' per-completion range, at
 - **One-shot recv first.** Understates the difference by the hypothesis'
   own § 6.2; the multishot path is the claim under test.
 - **A separate `uring` build of `tick_logic.h`.** The header's value is
-  being the same bytes; `common/` makes that a path, not a promise.
+  being the same bytes; an unchanged copy keeps that, checked by `cmp`.
 - **Porting `immediate` delivery.** The stage C note already settled which
   shape is the control.
 - **Turning on `SQPOLL` or fixed buffers for the first row.** Each is a row;

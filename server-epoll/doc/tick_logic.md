@@ -136,12 +136,12 @@ The `hist` block is the line format of `client-bench`'s histogram
 
 ## Notes
 
-- **Planned move, not done.** Stage B § 5
+- **Planned copy, not done.** Stage B § 5
   ([`../../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md`](../../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md))
-  moves this header to `common/` at the repository root, so the io_uring
-  worker includes the same file and calls the same hooks in the same order.
-  Status 2026-10-15: `common/` does not exist and only `server.cpp`
-  includes the header; `server_sds.cpp` does not
+  copies this header unchanged into `server-uring/src/`, so the io_uring
+  worker calls the same hooks in the same order. The two copies must stay
+  byte-identical: change both or neither. Status 2026-10-17: only
+  `server.cpp` includes the header; `server_sds.cpp` does not
   ([`server_sds.md`](server_sds.md)). The pluggable-workload seam of
   [`../../design-notes/2026-10-14-pluggable-logic-workloads.md`](../../design-notes/2026-10-14-pluggable-logic-workloads.md)
   (`CHAT_LOGIC`) is also not built.
