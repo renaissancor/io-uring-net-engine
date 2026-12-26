@@ -39,8 +39,8 @@ doc had already moved to "channel = pthread + io_uring shard"; this
 evening discussion lands the data layout that fits.
 
 **Significant side outputs:**
-- Bug fix landed: `LNX_DCHECK` release-mode no-op in `lnx::mutex`/`lnx::shared_mutex` closed (commit `8930c59`); `LNX_DCHECK` macro removed entirely from `src/check.h`.
-- Doc cleanup landed: stale coroutine references removed from `doc/*.md` (commit `738d2bb`).
+- Bug fix landed: `LNX_DCHECK` release-mode no-op in `lnx::mutex`/`lnx::shared_mutex` closed (commit `0098a93`); `LNX_DCHECK` macro removed entirely from `src/check.h`.
+- Doc cleanup landed: stale coroutine references removed from `doc/*.md` (commit `a8f0cbd`).
 - Policy update: `std::` namespace usage rule extended from sync-primitives-only scope to project-wide "pragmatic no-STL" (view types + traits + C-library funcs OK; containers/smart pointers/function/exceptions/streams/format/sync types banned).
 
 ---
@@ -692,7 +692,7 @@ Coroutine-driven per-session `task<T>` was explicitly rejected at the
 pre-allocation"). The wiki specs were updated then; user-facing docs
 in `doc/*.md` never were, leaving misleading claims that the project
 is "coroutine-based" and references to `task<T>` in subsystem
-inventory and test plans. **Cleaned up in commit `738d2bb`.** Eight
+inventory and test plans. **Cleaned up in commit `a8f0cbd`.** Eight
 docs touched; coroutine references removed except in
 `design/` (historical snapshots).
 
@@ -703,7 +703,7 @@ Found during this discussion's review of `src/sync/mutex.h`:
 `pthread_mutex_*` and `pthread_rwlock_*` call wrapped in it was
 elided in release builds. `lnx::mutex` was a no-op in production.
 
-**Fixed in commit `8930c59`.** All 13 sites converted to `LNX_CHECK`
+**Fixed in commit `0098a93`.** All 13 sites converted to `LNX_CHECK`
 (which always evaluates its expression). `LNX_DCHECK` macro removed
 entirely from `src/check.h` (no other callers). Both debug and
 release presets pass 73/73 tests, including the read-heavy

@@ -230,7 +230,7 @@ Appended by the 2026-10-15 documentation review. The record above is unchanged.
   `src/traffic.cpp` is
   [`../client-bench/src/traffic.cpp`](../client-bench/src/traffic.cpp), and
   `merge.py` is [`../client-bench/merge.py`](../client-bench/merge.py). The
-  note was written in `client-bench/design/`, moved out by `117a17c` and
+  note was written in `client-bench/design/`, moved out by `9259d70` and
   renamed into `result-notes/` by `4162312` (both 2026-08-31).
 - **`README.md` in this note means the fleet baseline record.** The header's
   "baseline table in `README.md`", § 2's "the range `README.md` records" and

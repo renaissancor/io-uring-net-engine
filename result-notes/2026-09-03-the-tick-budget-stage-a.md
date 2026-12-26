@@ -399,10 +399,10 @@ Every count below is from
   server's own "send buffer over cap" count) records 8,350, 1,972, 8,510,
   3,180, 8,650, 8,820, 8,420 and 8,980 closes in those eight cells, against
   10,002 connections. The note never mentions them. `merge.py` checks
-  connection loss (`merge.py:249` at `95cd10e`) before the censored p99
+  connection loss (`merge.py:249` at `c6a0a9d`) before the censored p99
   (`:268`), so if the clients counted those closes the loss gate fired
   first. The CSV cannot say which: its `verdict` column keeps only the word
-  `VOID`, and stage A ran `ticksweep.py` before `99f00aa`, whose strict
+  `VOID`, and stage A ran `ticksweep.py` before `7042bab`, whose strict
   `\(` regex never captures a self-lag from either message, so the blank
   `lag_p99` column carries no information. The gate that fired is
   unverified without the fleet logs. The server-side phases of these rows

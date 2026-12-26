@@ -6,7 +6,7 @@ the 3-role supervisor / acceptor / worker boot spine, the SPSC thread mesh
 authority map — lives here with its tests, moved out of the engine tree the
 day the boundary became consumable. The io_uring data path is planned (stage
 B, accepted 2026-09-03) and not started; the last code commit to
-server-uring (src or tests) is 253e88a (2026-09-01). The build plan is
+server-uring (src or tests) is 2d1794b (2026-09-01). The build plan is
 [`../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md`](../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md).
 
 The boundary rule is unchanged and now enforced by the build: the product

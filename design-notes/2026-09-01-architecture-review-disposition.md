@@ -17,9 +17,9 @@ open decisions. One is half-done by nature.
 
 | item | commit | what changed |
 |---|---|---|
-| 3 — close-notify cannot drop | `0c52218` | `static_assert` in `mesh.h` ties `k_session_capacity` × frame size to the pipe's capacity, with the protocol rule that makes the bound sufficient written beside it |
-| 5 — `start()` traps on missing pipes | `0c52218` | `LNX_CHECK` on the mesh edges in `worker_ctl::start()` and across the whole roster in `acceptor_ctl::start()` |
-| 6 — TSan in the verify loop | `253e88a` | 200k-frame cross-thread `enqueue2` torture test; `concurrency-tsan` CI job over the install-prefix round trip |
+| 3 — close-notify cannot drop | `10d2053` | `static_assert` in `mesh.h` ties `k_session_capacity` × frame size to the pipe's capacity, with the protocol rule that makes the bound sufficient written beside it |
+| 5 — `start()` traps on missing pipes | `10d2053` | `LNX_CHECK` on the mesh edges in `worker_ctl::start()` and across the whole roster in `acceptor_ctl::start()` |
+| 6 — TSan in the verify loop | `2d1794b` | 200k-frame cross-thread `enqueue2` torture test; `concurrency-tsan` CI job over the install-prefix round trip |
 
 Two things are worth keeping from doing them.
 

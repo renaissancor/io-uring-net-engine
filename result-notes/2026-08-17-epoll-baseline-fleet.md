@@ -1,6 +1,6 @@
 # 2026-08-17 — The chat-bench epoll baseline, measured with a fleet
 
-> Provenance: moved verbatim on 2026-10-15 from `README.md` (its lines 30-163 at `95cd10e`); the fleet runs were recorded 2026-08-17 in netbench's README (`2dfe667`, `80d5ef4`), imported by `git subtree` in `117a17c` (2026-08-31), and two paragraphs were rewritten in place on 2026-09-02 (`cb3d114`). Superseded as the control by [`README.md` § The control](README.md#the-control).
+> Provenance: moved verbatim on 2026-10-15 from `README.md` (its lines 30-163 at `c6a0a9d`); the fleet runs were recorded 2026-08-17 in netbench's README (`2dfe667`, `80d5ef4`), imported by `git subtree` in `9259d70` (2026-08-31), and two paragraphs were rewritten in place on 2026-09-02 (`7a9b8ce`). Superseded as the control by [`README.md` § The control](README.md#the-control).
 
 ## Baseline: single-threaded epoll server
 

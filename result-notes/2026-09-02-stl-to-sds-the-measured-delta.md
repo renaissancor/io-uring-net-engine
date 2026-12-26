@@ -39,16 +39,16 @@ WSL2 note there applies unchanged, and finding 7 is its consequence.
 - **Syscall counts:** callgrind `--collect-systime` on one loadgen at 100
   connections × 10 msg/s for 10 s — the only direct count available without
   `perf` or `strace`. Instruction counts from the same runs.
-- **Servers:** `server` (STL, `server.cpp`, unchanged since `b15e077`) and
-  `server-sds` (`server_sds.cpp`, commit `b8728c7`), both built for
+- **Servers:** `server` (STL, `server.cpp`, unchanged since `eecf26b`) and
+  `server-sds` (`server_sds.cpp`, commit `3fe831d`), both built for
   measurement, both `CHAT_MAX_CONNS=60000 CHAT_QUIET=1`.
 - **Clients**, by commit of `client-bench/`:
 
 | tag | commit | what changed |
 |---|---|---|
-| base | `cb3d114` | the instrument as the recorded baselines used it |
-| C1 | `16d3ad8` | `read_available` stops at a short read instead of looping to `EAGAIN` |
-| C2 | `c4c75dc` | receive into a per-fd slot in one `mmap` slab, parse in place; frame built once on the stack and sent directly |
+| base | `7a9b8ce` | the instrument as the recorded baselines used it |
+| C1 | `549a4df` | `read_available` stops at a short read instead of looping to `EAGAIN` |
+| C2 | `190d281` | receive into a per-fd slot in one `mmap` slab, parse in place; frame built once on the stack and sent directly |
 
 Every client row below names its tag. Rows within one table were taken
 back-to-back, alternating server, so the box was in the same state for both

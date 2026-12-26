@@ -17,7 +17,7 @@ note: the tick scheduler is not game-only any more. 2026-09-03-stage-b-the-io-ur
 > `~/.claude/projects/-home-stephen-code-iouring-net-lib/memory/project_portfolio_scope.md`
 > (revised 2026-05-21) and
 > `~/.claude/projects/-home-stephen-code-iouring-net-server/memory/repo-role-and-seam-status.md`.
-> The library commit for the decision is `908a7aa`.
+> The library commit for the decision is `449dc8b`.
 
 ## The decision
 
@@ -76,11 +76,11 @@ with full observability; the game repo on its own timeline afterwards.
   ASan+UBSan), consuming the library from `~/.local`. Its docs 00–07 predated
   the pivot; `docs/08-architecture-pivot.md` was its reconciliation.
 - **2026-07-09** — this repo's identity pivoted to "realtime interaction
-  engine" (`a6d01a2`), which reintroduced MMO/RTS as the target with chat as
+  engine" (`bfbb988`), which reintroduced MMO/RTS as the target with chat as
   the testbed — the opposite emphasis from this note's chat-only banner.
   Neither document cited the other.
 - **2026-08-31** — everything was consolidated into one repository again
-  (`117a17c`), and the separate repo's document set was imported whole as
+  (`9259d70`), and the separate repo's document set was imported whole as
   [`game-server/`](game-server/) on 2026-09-01.
 
 So the scope moved: two repos (05-14) → one repo (05-17) → chat here, game

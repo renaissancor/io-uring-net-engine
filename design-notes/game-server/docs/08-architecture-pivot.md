@@ -37,13 +37,13 @@ Docs `00`–`07` were written 2026-05-14. Between 2026-05-16 and
 
 | May-14 assumption (docs 00–07)                  | Library reality today                                                     |
 |--------------------------------------------------|----------------------------------------------------------------------------|
-| C++20 coroutines: `task<T>`, `co_await` send/recv | **No coroutines.** Removed from the design (`738d2bb`).                    |
+| C++20 coroutines: `task<T>`, `co_await` send/recv | **No coroutines.** Removed from the design (`a8f0cbd`).                    |
 | `service` / `listener` / `session` public API     | **Not exported.** Public surface is primitives only (see below).           |
 | Single-thread v1 reactor                          | **Supervisor + acceptor + N workers (+db)**; per-worker io_uring, busy-poll |
 | Cross-thread via `session_handle` / `job_queue`   | **SPSC copy-via-inbox mesh**; TLS pools with alloc-thread == free-thread   |
 | Chat/game product lives here                      | **Chat server v1 lives inside the lib repo** (`src/app/`, `server` target)  |
 
-The 2026-05-21 scope decision (`908a7aa`): the lib repo is
+The 2026-05-21 scope decision (`449dc8b`): the lib repo is
 **chat-only**; game work (primitive MMO, renderer thread) moves to a
 separate repo. **This repo is that game-server product repo.** Its
 consumption contract is unchanged: `find_package(iouring_net)` against

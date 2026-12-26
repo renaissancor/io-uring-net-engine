@@ -241,7 +241,7 @@ Appended by the 2026-10-15 documentation review. The record above is unchanged.
   1.29 GB/s (2,500,588/s) and 1.55 GB/s (3,000,834/s), not 1.36 and 1.63.
   Rates 35 and 40 compute correctly (1.81, 1.68).
 - **`server.cpp:162` (§ 3 and the rationale links) has drifted.** It was right
-  at `b15e077`. The close that ends a shedding rung is the over-cap
+  at `eecf26b`. The close that ends a shedding rung is the over-cap
   `[drop] … send buffer over cap` printf and `doom()` in `queue_send`, now at
   `server-epoll/server.cpp:189`. The tick work added a second identical check
   in `queue_tick_frame` (its printf at `:205`). Line numbers move with every
