@@ -29,8 +29,8 @@ are allowed, and nothing else:
   changes no words: a missing blank line, a list item moved next to its
   sibling. The front matter's `note:` says what was moved.
 
-Banners written into a note body before 2026-09-02, such as the ones on the
-05-14 and portfolio notes, are grandfathered. They stay, and nothing new is
+Banners written into a note body before 2026-09-02, such as the one on the
+05-14 note, are grandfathered. They stay, and nothing new is
 added that way.
 
 [`check_status.py`](check_status.py) enforces the block. It fails on an
@@ -81,7 +81,6 @@ Rows are in date order. Within one date, rows follow commit order, so on
 | [`2026-05-17`](2026-05-17-architecture-pivot-and-monorepo-reconstructed.md) | **Superseded** — Two-repo split rejected; single-tier coroutines → two-tier reactor locked. **Reconstructed 2026-09-02** from surviving memory records; the wiki that held it did not survive |
 | [`2026-05-19`](2026-05-19-server-architecture.md) | **Superseded** — Server architecture — data layout, roles, and inboxes replaced by 05-19 evening, 05-23, and `doc/10`; Parts 1-2, 5, 5.5 and 7 still hold, and the front matter lists the rest |
 | [`2026-05-19`](2026-05-19-chat-server-data-layout.md) | **Superseded** — Chat server data layout — constants, global mmap, and kernel-producer SPSC replaced by 05-23; session-as-handle, drop-and-close and stateless framing still hold; Posture A does not |
-| [`2026-05-19`](2026-05-19-portfolio-strategy.md) | **Superseded** — Portfolio strategy — three-layer plan narrowed on 05-21; purpose restated 2026-09-02 |
 | [`2026-05-21`](2026-05-21-packet-pool-review.md) | **Accepted** — `packet_pool` review |
 | [`2026-05-21`](2026-05-21-chat-only-scope-reconstructed.md) | **Superseded** — Chat-only scope; game server to a separate repo. **Reconstructed 2026-09-02** — the decision that narrowed the deliverable had no note of its own |
 | [`2026-05-23`](2026-05-23-session-account-data-model.md) | **Accepted** — Session / account data model |

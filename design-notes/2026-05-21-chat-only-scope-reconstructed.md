@@ -10,7 +10,7 @@ note: the tick scheduler is not game-only any more. 2026-09-03-stage-b-the-io-ur
 
 > **Reconstructed, not contemporaneous.** This decision narrowed the whole
 > deliverable and exists in the repository only as a banner on
-> [`2026-05-19-portfolio-strategy.md`](2026-05-19-portfolio-strategy.md) and
+> `2026-05-19-portfolio-strategy.md` (removed 2026-12-14) and
 > one line in [`game-server/README.md`](game-server/README.md). Its cited
 > source, `.omc/wiki/chat-server-v1-session-and-auth-design.md`, was
 > gitignored and did not survive. This note is transcribed on 2026-09-02 from
