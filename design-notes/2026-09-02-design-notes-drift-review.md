@@ -14,7 +14,7 @@ root cause, because the 67 collapse into six, and it records the purpose
 statement the author gave in response, which closes the first of them.
 
 Paths are relative to the repository root. Line numbers are as of commit
-`eecf26b`.
+`21068c9`.
 
 ## 0. The purpose, stated
 
@@ -273,7 +273,7 @@ above already specify.
 
 The author answered § 7 with "okay, can we organize?", and the mechanical
 items were done on 2026-09-02 in the working tree. Line citations above are
-pinned to `eecf26b` and describe the state *before* these changes.
+pinned to `21068c9` and describe the state *before* these changes.
 
 - **§ 1** — the purpose in § 0 is now the opening of the root `README.md`;
   `doc/10` § 1 points at it and § 12 no longer lists benchmark claims as a

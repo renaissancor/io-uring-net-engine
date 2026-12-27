@@ -15,10 +15,10 @@ Four commits, all pushed to `origin/main`, all green at 73/73 tests.
 
 | Commit | Subject |
 |---|---|
-| `cb14a72` | `feat(sync): port WinAtomic to lnx::atomic32/64/ptr; add types.h` |
-| `73098157` | `feat(sync): port WinMutex/WinSharedMutex to lnx:: over pthread direct` |
-| `145b902` | `feat(sync): add LNX_DCHECK debug trap to lnx::mutex/shared_mutex` |
-| `4823dfa` | `feat(runtime): land lnx::thread; introduce LNX_CHECK / LNX_DCHECK pair` |
+| `64f50d7` | `feat(sync): port WinAtomic to lnx::atomic32/64/ptr; add types.h` |
+| `e387f977` | `feat(sync): port WinMutex/WinSharedMutex to lnx:: over pthread direct` |
+| `4d13f3a` | `feat(sync): add LNX_DCHECK debug trap to lnx::mutex/shared_mutex` |
+| `20ba756` | `feat(runtime): land lnx::thread; introduce LNX_CHECK / LNX_DCHECK pair` |
 
 State at session end: clean working tree, no uncommitted changes.
 

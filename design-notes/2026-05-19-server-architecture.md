@@ -793,7 +793,7 @@ inline void lock() noexcept {
 }
 ```
 
-Git history: commit `145b902` ("add LNX_DCHECK debug trap to lnx::mutex/shared_mutex") was the refactor that introduced the bug. Smoke tests likely run debug, so it hasn't surfaced. Worth a release-preset test before anything else lands.
+Git history: commit `4d13f3a` ("add LNX_DCHECK debug trap to lnx::mutex/shared_mutex") was the refactor that introduced the bug. Smoke tests likely run debug, so it hasn't surfaced. Worth a release-preset test before anything else lands.
 
 ---
 

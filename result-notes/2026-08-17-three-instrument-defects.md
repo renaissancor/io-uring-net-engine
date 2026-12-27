@@ -205,8 +205,8 @@ matters, not a special investigation.
 - `README.md` § "One process cannot verify itself" — the operating rule.
 - `README.md` § "What it measures" — the three-level verdict table.
 - `../server-epoll/README.md` lesson 8 — defect 1 from the server's side.
-- Commits `2dfe667` (fleet mode + defect 3), `674cda5` (defect 2),
-  `5f5954d` in `server-epoll` (defect 1).
+- Commits `2b8651d` (fleet mode + defect 3), `a96a126` (defect 2),
+  `0fec56b` in `server-epoll` (defect 1).
 
 ## Corrections (2026-10-15)
 

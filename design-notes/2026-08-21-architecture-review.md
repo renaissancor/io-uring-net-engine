@@ -8,7 +8,7 @@ note: item 1 (the wake model) is decided by 2026-09-03-stage-b-the-io-uring-data
 # 2026-08-21 — Pre-data-path architecture review
 
 Recommendations from a Claude review of the skeleton on
-`feat/pipe-mesh-and-roster` (`e83d22d`). Recording without acting; discuss
+`feat/pipe-mesh-and-roster` (`005ed17`). Recording without acting; discuss
 individually. The common thread: each item is a decision the io_uring data
 path will calcify around, so it is cheapest to settle **before** that code
 lands. Each item carries **Evidence** (exact locations in this tree) and a

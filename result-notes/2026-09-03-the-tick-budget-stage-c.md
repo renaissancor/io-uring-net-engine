@@ -237,7 +237,7 @@ Every cell value below is from
 
 - **The 10k × 100 µs voids are attributed to the censored gate against the
   CSV.** § 3 and the appendix say these two cells voided on the censored p99.
-  This run used `ticksweep.py` from `7042bab`, whose self-lag regex
+  This run used `ticksweep.py` from `4c58e80`, whose self-lag regex
   (`ticksweep.py:88`, `self-lag p99 \(?`) was loosened in that commit
   precisely so that it captures the censored message's "(self-lag p99 …ms".
   `lag_p99` is blank in all four `VOID` rows. So the censored message was
@@ -247,7 +247,7 @@ Every cell value below is from
   void prints no self-lag. Fan-out is the likely gate. It is unverified
   without the fleet logs, which are not in the repo.
 - **"0.000+" in the 10000/100 pass-1 row is not a latency.** `merge.py:55`
-  (at `c6a0a9d`), in `pct()`, returns `len(self.counts) and …`, which is 0,
+  (at `1b201d8`), in `pct()`, returns `len(self.counts) and …`, which is 0,
   with the beyond-range flag set, when every sample sits in the overflow
   bucket. The printed "0.000+" means all latency samples were past 1 s.
 - **"0.3 ms — the drain p50 of every such cell, in both stages" (§ 3) holds
@@ -312,7 +312,7 @@ Every cell value below is from
 The grid was re-run on 2026-10-17 to check that these rows still hold as
 the control before stage B is measured against them. It used the same
 `server-epoll/server` and `loadgen` binaries, built 2026-09-03; the source
-changes since then are comments only. It used `ticksweep.py` at `88f2cbf`
+changes since then are comments only. It used `ticksweep.py` at `788141e`
 with `--mode coalesce --only-w64`, two passes. Raw per-cell summary:
 [`data/2026-10-17-ticksweep-stage-c-recheck.csv`](data/2026-10-17-ticksweep-stage-c-recheck.csv).
 

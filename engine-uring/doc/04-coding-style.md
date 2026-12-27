@@ -369,7 +369,7 @@ no-exceptions floor.
 **Known violations in shipped code.** `src/diagnostic/profiler_scope.cpp`
 uses `std::ofstream` and `std::string` (lines 128, 154, 178) for its
 `save_*` file output, and `assert` (see § "Error model"). Sync-primitive scope was decided 2026-05-15
-(commit `73098157`); extended project-wide 2026-05-19.
+(commit `e387f977`); extended project-wide 2026-05-19.
 
 ### Tests are exempt, on purpose
 

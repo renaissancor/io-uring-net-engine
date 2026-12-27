@@ -146,5 +146,5 @@ installed engine
 
 **Not started.** The io_uring data path is planned (stage B, accepted
 2026-09-03) and not started; the last code commit to `server-uring` is
-2d1794b (2026-09-01). It is `server-uring`'s work, not this library's:
+07b3ebd (2026-09-01). It is `server-uring`'s work, not this library's:
 [`../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md`](../design-notes/2026-09-03-stage-b-the-io-uring-data-path.md).

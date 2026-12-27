@@ -17,7 +17,7 @@ Only the thread role is used today: `sds::pipe` edges in
 `server-uring/src/mesh.h`. Nothing instantiates the `single` policy outside
 the tests. The io_uring data path is planned (stage B, accepted
 2026-09-03) and not started; the last code commit to server-uring/src is
-2d1794b (2026-09-01).
+07b3ebd (2026-09-01).
 
 ## API
 

@@ -29,7 +29,7 @@ Locked:
 2. **`sds::static_vector<T, N>` is the supervisor's worker storage.** Inline
    fixed-capacity, variable-size, placement-new + manual dtor. Carries
    `handle_worker` (non-default-constructible, non-movable, address-pinned).
-   Landed in commit `d5e98a5`; full spec in `doc/sds/static_vector.md`.
+   Landed in commit `d69f9d6`; full spec in `doc/sds/static_vector.md`.
 3. **Acceptor absorbs auth + lobby.** Server-side there is no separate
    "lobby" role — "lobby" is a *client-perspective* state. The acceptor
    accepts, authenticates, owns the connection's network I/O while the
@@ -77,7 +77,7 @@ boot execute and know what each step touches. This scoped the rest of the
 session to the happy-path boot.
 
 Status check: the per-worker init path is already real and tested
-(`9f2c7a7` + `e3514db`): `start()` → trampoline (role token → setname →
+(`01c19cf` + `48d72dd`): `start()` → trampoline (role token → setname →
 publish tid → `packet_pool.prewarm()` → `engine_worker::instance()` →
 `attach()` → CAS-promote `starting→running`) → `run_loop` → clean stop. The
 next rung up is the *multi-worker* boot — the supervisor bringing up N
@@ -105,7 +105,7 @@ Implemented with union-of-array storage (alignment for free, no
 `LNX_CHECK` on overflow/out-of-range. 8 Catch2 cases / 30 assertions green
 under ASan+UBSan; the load-bearing test type mirrors `handle_worker`
 (non-movable, self-counting) and asserts address stability across emplaces.
-Landed `d5e98a5`; documentation consolidated into `doc/sds/static_vector.md`
+Landed `d69f9d6`; documentation consolidated into `doc/sds/static_vector.md`
 rather than scattered across code comments.
 
 ---

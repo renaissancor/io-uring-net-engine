@@ -37,7 +37,7 @@ Deferred to future discussions:
 
 ## How the conversation started
 
-Opening was a status check on Phase 0 against `chat-server-v1-implementation-phases.md`. All deliverables green; `0fd18a0` had landed the io_uring echo smoke test the prior day. Phase 1 (multi-worker mesh) is explicitly deferred to v2 per the locked phase plan, so the natural next move was **Phase 2 — sessions + rooms with stubbed auth**.
+Opening was a status check on Phase 0 against `chat-server-v1-implementation-phases.md`. All deliverables green; `4be4ffb` had landed the io_uring echo smoke test the prior day. Phase 1 (multi-worker mesh) is explicitly deferred to v2 per the locked phase plan, so the natural next move was **Phase 2 — sessions + rooms with stubbed auth**.
 
 The first concrete design question — **app::worker and lnx::thread design** — opened the rest of the session.
 
@@ -230,7 +230,7 @@ The codex agent is resumable (`a69d3ee50389052dc`) if a follow-up review pass on
 
 ## What landed in code
 
-Commit `9f2c7a7` ships the foundation skeleton from the morning's design:
+Commit `01c19cf` ships the foundation skeleton from the morning's design:
 
 - `src/app/config.h` — placeholder POD
 - `src/app/detail/thread_role.{h,cpp}` — shared `tls_role` enum (Decision 2 → **Option A**, the deferred sub-decision resolved at implementation time)
@@ -245,7 +245,7 @@ Commit `9f2c7a7` ships the foundation skeleton from the morning's design:
 
 The first test run hung. Cause: unconditional `_state.store_release(running)` at the end of the trampoline can clobber a concurrent `request_stop()`'s `draining` write — worker spins forever with no observation of the stop request.
 
-Fix landed in `9f2c7a7`: introduced a 4th state value `starting` (ctor default), and the trampoline CAS-promotes `starting → running`. CAS-loss path (observed == `draining`) means supervisor requested stop during preamble → short-circuit to `stopped` without entering `run_loop`. The runtime three-state contract (`running → draining → stopped`) from the worker-lifecycle wiki is preserved; `starting` is a pre-running sentinel with no runtime semantics.
+Fix landed in `01c19cf`: introduced a 4th state value `starting` (ctor default), and the trampoline CAS-promotes `starting → running`. CAS-loss path (observed == `draining`) means supervisor requested stop during preamble → short-circuit to `stopped` without entering `run_loop`. The runtime three-state contract (`running → draining → stopped`) from the worker-lifecycle wiki is preserved; `starting` is a pre-running sentinel with no runtime semantics.
 
 The wiki review (next section) found a deeper bug here that the skeleton tests dodged by accident.
 
@@ -259,7 +259,7 @@ Three `codex:codex-rescue` agents dispatched in parallel against the three wiki 
 | `worker-lifecycle-three-state-protocol.md` | sentinel framing recommended (not rename) | Page is "Three-State Protocol"; needs 4-state acknowledgment; transition table missing 2 rows; enum example outdated; **flagged `request_stop` doesn't handle `starting → draining`** |
 | `worker-class-and-thread-roles.md` | Option B (prune + banner) | 8 obsolete line ranges identified; universal-pattern + atomic discipline + identity rationale parts still load-bearing and should be preserved |
 
-The middle one was the highest-impact catch: the `starting → draining` gap in `request_stop()` is a real latent bug. The skeleton tests dodged it because they always `spin_until_running` before `request_stop`, but external callers had no such guarantee — a `request_stop()` call landing during trampoline preamble would silently drop. Commit `e3514db` fixed it with TDD:
+The middle one was the highest-impact catch: the `starting → draining` gap in `request_stop()` is a real latent bug. The skeleton tests dodged it because they always `spin_until_running` before `request_stop`, but external callers had no such guarantee — a `request_stop()` call landing during trampoline preamble would silently drop. Commit `48d72dd` fixed it with TDD:
 
 1. Added a failing test that calls `request_stop()` on a fresh handle (state == `starting`) and asserts `is_draining()`. Pre-fix it failed at the assertion as expected.
 2. Replaced the single CAS with a CAS-loop accepting both `starting` and `running` as legitimate pre-stop states.
@@ -268,7 +268,7 @@ The middle one was the highest-impact catch: the `starting → draining` gap in 
 ## Wiki revisions applied (local-only — `.omc/` is gitignored)
 
 `handle-engine-split-pattern.md` (337 → 393 lines):
-- Status promoted from "Draft (foundation)" → "Locked (foundation implemented `9f2c7a7` + `e3514db`)"
+- Status promoted from "Draft (foundation)" → "Locked (foundation implemented `01c19cf` + `48d72dd`)"
 - `handle_thread` struct sketch updated: state enum now 4-state, `_state` ctor default = `starting`
 - Lifecycle API description updated: `request_stop()` is a CAS-loop accepting `starting` or `running`
 - Trampoline section rewrote the code block: role-token install as step 1, CAS-promote with explicit branch on CAS-loss
